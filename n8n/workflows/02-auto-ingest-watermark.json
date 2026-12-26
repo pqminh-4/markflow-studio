@@ -1,0 +1,62 @@
+{
+  "name": "MarkFlow 02 — Auto-Ingest Image & Watermark via API",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "markflow-auto-ingest",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-ingest-webhook",
+      "name": "Incoming Asset Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:4000/api/n8n/auto-process",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "mf_live_hutech_nhom7_2026" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filename: $json.body.filename || 'auto_media.png', imageBase64: $json.body.imageBase64, watermarkText: $json.body.watermarkText || '© HUTECH Auto-n8n', outputFormat: 'webp' }) }}",
+        "options": {}
+      },
+      "id": "node-call-markflow",
+      "name": "Call MarkFlow Auto-Watermark API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, jobId: $json.jobId, outputName: $json.outputName, dimensions: $json.dimensions, savedPercent: $json.savedPercent }) }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "node-reply-ingest",
+      "name": "Return Standardized Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [800, 300]
+    }
+  ],
+  "connections": {
+    "Incoming Asset Webhook": {
+      "main": [[{ "node": "Call MarkFlow Auto-Watermark API", "type": "main", "index": 0 }]]
+    },
+    "Call MarkFlow Auto-Watermark API": {
+      "main": [[{ "node": "Return Standardized Result", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": true }
+}

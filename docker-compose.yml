@@ -1,0 +1,88 @@
+name: markflow-studio
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: markflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-markflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-markflow_secret_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-markflow_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-markflow} -d ${POSTGRES_DB:-markflow_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - markflow-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USER:-pqminh4}/markflow-backend:${IMAGE_TAG:-v1.0.0}
+    container_name: markflow-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-markflow}:${POSTGRES_PASSWORD:-markflow_secret_2026}@postgres:5432/${POSTGRES_DB:-markflow_db}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-markflow-studio-cmp186-secret-key}
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/markflow-job-completed
+      DEFAULT_API_KEY: ${DEFAULT_API_KEY:-mf_live_hutech_nhom7_2026}
+      CORS_ORIGIN: "*"
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - markflow-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USER:-pqminh4}/markflow-frontend:${IMAGE_TAG:-v1.0.0}
+    container_name: markflow-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - markflow-net
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.72.1
+    container_name: markflow-n8n
+    restart: unless-stopped
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+      GENERIC_TIMEZONE: Asia/Ho_Chi_Minh
+      TZ: Asia/Ho_Chi_Minh
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/files/workflows:ro
+    networks:
+      - markflow-net
+
+volumes:
+  pg_data:
+  n8n_data:
+
+networks:
+  markflow-net:
+    driver: bridge

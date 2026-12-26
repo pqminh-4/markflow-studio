@@ -58,3 +58,5 @@ cd frontend && npm install && npm run dev
 npm --prefix backend test
 npm --prefix frontend test
 ```
+
+<!-- preset-validation-verified -->

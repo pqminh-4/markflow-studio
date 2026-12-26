@@ -527,10 +527,10 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figm
 
     git_screens = [
         ("2.3.1", "Lê Minh Đạt", "Đồ thị nhánh tổng thể (main, develop, 6 nhánh feature/*, tag v1.0.0) & Diff Trivy trên Sourcetree v3.4.33", "fig_2_3_1_sourcetree_overview.png"),
-        ("2.3.2", "Phan Quốc Minh", "Lịch sử Commit chuẩn Conventional Commits & khung Diff mã nguồn trên Sourcetree", ""),
-        ("2.3.3", "Lê Hoàng Huy", "Minh họa thao tác Git Rebase nhánh feature/watermark-designer trên Sourcetree", ""),
-        ("2.3.4", "Cao Minh Tiến", "Minh họa thao tác Git Cherry-pick từ hotfix/preset-validation trên Sourcetree", ""),
-        ("2.3.5", "Nguyễn Minh Tiến", "Quản lý nhánh & Git Submodule shared-brand-kit trên Sourcetree", ""),
+        ("2.3.2", "Phan Quốc Minh", "Lịch sử Commit chuẩn Conventional Commits (feat(batch)) & khung Diff batch.ts trên Sourcetree", "fig_2_3_2_sourcetree_batch.jpg"),
+        ("2.3.3", "Lê Hoàng Huy", "Minh họa thao tác Git Rebase nhánh feature/watermark-designer & Diff imageProcessor.ts trên Sourcetree", "fig_2_3_3_sourcetree_rebase.jpg"),
+        ("2.3.4", "Cao Minh Tiến", "Minh họa thao tác Git Cherry-pick từ hotfix/preset-validation sang feature/resize-presets trên Sourcetree", "fig_2_3_4_sourcetree_cherrypick.jpg"),
+        ("2.3.5", "Nguyễn Minh Tiến", "Tích hợp & quản lý Git Submodule shared-brand-kit (.gitmodules) trên Sourcetree", "fig_2_3_5_sourcetree_submodule.jpg"),
         ("2.3.6", "Đoàn Tuấn Minh", "Quy trình Pull Request #1 (Submodule + Dockerignore) đạt All checks have passed trên GitHub", "fig_2_3_6_github_pr1.png"),
     ]
     for code, owner, desc, img in git_screens:
@@ -648,8 +648,8 @@ CMD ["sh", "-c", "npx prisma db push --skip-generate || true; node dist/server.j
     )
 
     docker_screens = [
-        ("2.5.1", "Giao diện Containers trên Docker Desktop hiển thị đủ 4 container (postgres, backend, frontend, n8n) đang chạy xanh", ""),
-        ("2.5.2", "Giao diện Images trên Docker Desktop hiển thị dung lượng tối ưu của markflow-frontend và markflow-backend", ""),
+        ("2.5.1", "Giao diện Containers trên Docker Desktop v4.103.0 hiển thị đủ 4 container (postgres, n8n, backend, frontend) đang chạy xanh", "fig_2_5_1_docker_containers.png"),
+        ("2.5.2", "Giao diện Images trên Docker Desktop hiển thị dung lượng tối ưu (markflow-frontend 73.98 MB, backend 890.61 MB, đủ 3 tags)", "fig_2_5_2_docker_images.png"),
         ("2.5.3", "Trang Docker Hub Public (pqminh4/markflow-frontend) với kỹ thuật đa Tags (prod, latest, v1.0.0 — 20.06 MB)", "fig_2_5_3_dockerhub_tags.png"),
         ("2.5.4", "Ứng dụng MarkFlow Studio chạy từ Docker Compose (http://localhost:3000) kết nối sống Engine Online • PostgreSQL", "fig_2_5_4_docker_postgres_live.png"),
     ]

@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  passwordHash String
+  fullName     String
+  role         String            @default("MEMBER")
+  apiKey       String            @unique
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  presets      WatermarkPreset[]
+  jobs         BatchJob[]
+}
+
+model WatermarkPreset {
+  id            String     @id @default(cuid())
+  userId        String?
+  user          User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name          String
+  description   String     @default("")
+  category      String     @default("BRAND")
+  watermarkType String     @default("TEXT") // TEXT | LOGO | TILED
+  watermarkText String     @default("© HUTECH MarkFlow")
+  logoBase64    String?
+  position      String     @default("bottom-right") // 9 positions + tiled
+  opacity       Float      @default(0.45)
+  fontSize      Int        @default(36)
+  rotation      Int        @default(-25)
+  color         String     @default("#FFFFFF")
+  targetWidth   Int?
+  targetHeight  Int?
+  fitMode       String     @default("inside") // cover | contain | inside | fill
+  outputFormat  String     @default("webp") // webp | jpeg | png | avif
+  quality       Int        @default(85)
+  namingPattern String     @default("{prefix}_{preset}_{index}_{date}")
+  isDefault     Boolean    @default(false)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  jobs          BatchJob[]
+}
+
+model BatchJob {
+  id             String           @id @default(cuid())
+  userId         String?
+  user           User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  presetId       String?
+  preset         WatermarkPreset? @relation(fields: [presetId], references: [id], onDelete: SetNull)
+  jobType        String           @default("IMAGE_BATCH") // IMAGE_BATCH | PDF_BATCH | N8N_AUTO
+  status         String           @default("COMPLETED")   // PENDING | PROCESSING | COMPLETED | FAILED
+  presetName     String           @default("Custom")
+  totalFiles     Int              @default(0)
+  processedFiles Int              @default(0)
+  originalBytes  Int              @default(0)
+  outputBytes    Int              @default(0)
+  savedPercent   Float            @default(0)
+  namingPattern  String           @default("{prefix}_{index}")
+  createdAt      DateTime         @default(now())
+  completedAt    DateTime?
+  items          MediaItem[]
+}
+
+model MediaItem {
+  id           String   @id @default(cuid())
+  jobId        String
+  job          BatchJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  originalName String
+  outputName   String
+  mimeType     String
+  originalSize Int
+  outputSize   Int
+  dimensions   String   @default("")
+  status       String   @default("DONE")
+  createdAt    DateTime @default(now())
+}
+
+model WebhookConfig {
+  id          String       @id @default(cuid())
+  name        String       @default("n8n Production Webhook")
+  targetUrl   String
+  secret      String       @default("markflow-webhook-secret")
+  enabled     Boolean      @default(true)
+  events      String       @default("job.completed,pdf.completed,n8n.ingest")
+  updatedAt   DateTime     @updatedAt
+  logs        WebhookLog[]
+}
+
+model WebhookLog {
+  id           String         @id @default(cuid())
+  configId     String?
+  config       WebhookConfig? @relation(fields: [configId], references: [id], onDelete: SetNull)
+  event        String
+  targetUrl    String
+  statusCode   Int
+  success      Boolean
+  durationMs   Int
+  payloadJson  String
+  responseBody String         @default("")
+  createdAt    DateTime       @default(now())
+}

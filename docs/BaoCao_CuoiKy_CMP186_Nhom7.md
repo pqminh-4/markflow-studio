@@ -8,8 +8,9 @@
   - **GitHub Repository:** https://github.com/pqminh-4/markflow-studio
   - **GitHub Actions CI/CD:** https://github.com/pqminh-4/markflow-studio/actions
   - **Cloud Deploy (Vercel Live Production):** https://markflow-studio-ivory.vercel.app
-  - **Docker Hub Registry:** https://hub.docker.com/u/pqminh4 *(cập nhật link public sau `docker-build-push.ps1`)*
-  - **Figma Design (12 màn hình):** `[Dán Link Figma Anyone-can-view của Nhóm 7]`
+  - **Docker Hub Registry (Public Multi-Tags):** https://hub.docker.com/r/pqminh4/markflow-frontend & https://hub.docker.com/r/pqminh4/markflow-backend *(đã đẩy thật `v1.0.0`, `latest`, `prod`)*
+  - **Figma Design (12 màn hình):** https://www.figma.com/design/8D8eEBYgEdAqJtsSd0ktjG
+  - **Git Submodule (`shared-brand-kit`):** https://github.com/pqminh-4/markflow-brand-kit • **PR #1:** https://github.com/pqminh-4/markflow-studio/pull/1
   - **Trello Board (4 Sprint):** `[Dán Link Trello Board Public của Nhóm 7]`
 
 ---
@@ -59,7 +60,7 @@
 ## II. THỰC NGHIỆM / KẾT QUẢ
 
 ### 2.1. Thiết kế UX/UI — Figma (0,5 điểm)
-- **Công cụ:** Figma — **Link dự án:** `[Dán Link Figma Public của Nhóm 7]`
+- **Công cụ:** Figma — **Link dự án:** https://www.figma.com/design/8D8eEBYgEdAqJtsSd0ktjG
 - **Design System (Light Mode):** Màu chủ đạo Indigo `#4F46E5`, nền `#FFFFFF`/`#F8FAFC`, Emerald `#059669`, font `Inter` + `JetBrains Mono`, 6 nhóm Component chuẩn hóa.
 - **Wireframe, High-Fidelity (12 màn hình ≥ 10 màn hình) & Prototype Flow:** Chi tiết đặc tả tại [`docs/Figma_DesignSystem_12Screens_Spec.md`](./Figma_DesignSystem_12Screens_Spec.md). Mỗi thành viên thiết kế 2 màn hình đồng bộ 100% với giao diện React thực tế.
 

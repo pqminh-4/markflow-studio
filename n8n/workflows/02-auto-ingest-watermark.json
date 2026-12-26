@@ -12,6 +12,7 @@
       "name": "Incoming Asset Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
+      "webhookId": "markflow-auto-ingest-wh02",
       "position": [240, 300]
     },
     {

@@ -12,6 +12,7 @@
       "name": "MarkFlow Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
+      "webhookId": "markflow-job-completed-wh01",
       "position": [240, 300]
     },
     {

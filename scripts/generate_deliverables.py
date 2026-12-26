@@ -24,6 +24,7 @@ from pptx.enum.shapes import MSO_SHAPE
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = ROOT / "docs"
+SHOTS_DIR = DOCS_DIR / "screenshots"
 
 
 def set_cell_shading(cell, fill_hex: str):
@@ -152,26 +153,38 @@ def add_code_block(doc: Document, title: str, code_text: str):
     spacer.paragraph_format.space_after = Pt(4)
 
 
-def add_screenshot_placeholder(doc: Document, fig_code: str, caption: str, guide: str):
-    tbl = doc.add_table(rows=1, cols=1)
-    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(tbl, color="6366F1", sz="6")
-    cell = tbl.cell(0, 0)
-    set_cell_shading(cell, "F8FAFC")
-    set_cell_margins(cell, 220, 220, 180, 180)
-    p = cell.paragraphs[0]
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r1 = p.add_run(f"[ KHUNG CHÈN ẢNH MINH CHỨNG — {fig_code} ]\n")
-    r1.font.name = "Times New Roman"
-    r1.font.size = Pt(11)
-    r1.bold = True
-    r1.font.color.rgb = RGBColor(79, 70, 229)
+def add_screenshot_placeholder(doc: Document, fig_code: str, caption: str, guide: str, image_file: str = ""):
+    img_path = SHOTS_DIR / image_file if image_file else None
+    if img_path and img_path.exists():
+        tbl = doc.add_table(rows=1, cols=1)
+        tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        set_table_borders(tbl, color="CBD5E1", sz="4")
+        cell = tbl.cell(0, 0)
+        set_cell_margins(cell, 60, 60, 60, 60)
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run()
+        run.add_picture(str(img_path), width=Inches(6.2))
+    else:
+        tbl = doc.add_table(rows=1, cols=1)
+        tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        set_table_borders(tbl, color="6366F1", sz="6")
+        cell = tbl.cell(0, 0)
+        set_cell_shading(cell, "F8FAFC")
+        set_cell_margins(cell, 200, 200, 180, 180)
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r1 = p.add_run(f"[ KHUNG CHÈN ẢNH MINH CHỨNG — {fig_code} ]\n")
+        r1.font.name = "Times New Roman"
+        r1.font.size = Pt(11)
+        r1.bold = True
+        r1.font.color.rgb = RGBColor(79, 70, 229)
 
-    r2 = p.add_run(guide)
-    r2.font.name = "Times New Roman"
-    r2.font.size = Pt(10)
-    r2.italic = True
-    r2.font.color.rgb = RGBColor(71, 85, 105)
+        r2 = p.add_run(guide)
+        r2.font.name = "Times New Roman"
+        r2.font.size = Pt(10)
+        r2.italic = True
+        r2.font.color.rgb = RGBColor(71, 85, 105)
 
     cap = doc.add_paragraph()
     cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -225,7 +238,7 @@ def add_styled_table(doc: Document, headers, rows, col_widths=None):
     sp.paragraph_format.space_after = Pt(4)
 
 
-def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str):
+def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figma_url: str):
     doc = Document()
 
     for sec in doc.sections:
@@ -336,12 +349,12 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str):
         doc,
         ["Công cụ", "Liên kết dự án (URL)", "Ghi chú trạng thái"],
         [
-            ["GitHub Repository", github_url, "Public — Đầy đủ nhánh main, develop, 6 feature/*, tag v1.0.0"],
-            ["Cloud Deploy (Vercel)", vercel_url, "Live Production — SPA + Express Serverless API (/api/*)"],
-            ["GitHub Actions CI/CD", f"{github_url}/actions", "Pipeline 4 Job (Build/Vitest, Trivy Security, Docker, Vercel)"],
-            ["Docker Hub Registry", dockerhub_url, "Public Tags: v1.0.0, latest, prod (cập nhật sau docker push)"],
-            ["Figma UX/UI (12 Screens)", "[Dán Link Figma Anyone-can-view của Nhóm 7]", "Theo đặc tả docs/Figma_DesignSystem_12Screens_Spec.md"],
-            ["Trello Board (4 Sprints)", "[Dán Link Trello Board Public của Nhóm 7]", "Import từ docs/Trello_Cards_Import.csv"],
+            ["GitHub Repository", github_url, "Public — Đủ nhánh main, develop, 6 feature/*, Submodule shared-brand-kit, PR #1, tag v1.0.0"],
+            ["Cloud Deploy (Vercel)", vercel_url, "Live Production — SPA + Express Serverless API (/api/*) HTTP 200 OK"],
+            ["GitHub Actions CI/CD", f"{github_url}/actions", "Pipeline 4 Job (Build/Vitest, Trivy v0.36.0, Docker Buildx, Vercel) — đủ Failed & Passed"],
+            ["Docker Hub Registry", dockerhub_url, "Public Tags đã push thật: v1.0.0, latest, prod (markflow-frontend 20MB & markflow-backend)"],
+            ["Figma UX/UI (12 Screens)", figma_url, "Live Figma File — Design System Tokens, Wireframe Flow & 12 High-Fidelity Screens"],
+            ["Trello Board (4 Sprints)", "[Dán Link Trello Board Public của Nhóm 7]", "Import nhanh từ docs/Trello_Cards_Import.csv (4 cột / 24 thẻ)"],
         ],
         [1.6, 2.9, 2.1],
     )
@@ -401,7 +414,7 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str):
 
     # --- 2.1 FIGMA ---
     add_heading_styled(doc, "2.1. Thiết kế UX/UI với Figma (0,5 điểm)", 2)
-    add_body(doc, "Figma (bản Web/Desktop) — Link dự án: [Dán Link Figma Public của Nhóm 7 tại đây].", bold_prefix="Tên công cụ & Liên kết bắt buộc: ")
+    add_body(doc, f"Figma (bản Web/Desktop + MCP) — Link dự án: {figma_url}", bold_prefix="Tên công cụ & Liên kết bắt buộc: ")
     add_body(
         doc,
         "Nhằm đảm bảo giao diện thiết kế khớp 100% với mã nguồn thực tế và rõ nét khi xuất báo cáo, nhóm thiết kế theo phong cách SaaS chuyên nghiệp nền sáng (Light Mode) với hệ thống Design System thống nhất:",
@@ -411,8 +424,8 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str):
     add_bullet(doc, "Thư viện Component & Variants: ", "Gồm App Shell Layout (Sidebar trái 288px + Topbar 64px), KPI Stat Card, Dropzone 2px dashed, 9-Grid Watermark Anchor, Range Slider, Status Pill và Data Table.")
     add_bullet(doc, "Wireframe & Prototype Flow: ", "Thiết kế bố cục Low-Fidelity trước khi lên High-Fidelity 12 màn hình Desktop (1440×900), nối đầy đủ luồng chuyển cảnh tương tác: Landing (01) → Batch Upload (03) ↔ Watermark Designer (05) / Resize (07) / Presets (08) → Xuất ZIP (04) → Before–After (06), cùng nhánh độc lập PDF (09) → Job History (10) và n8n Hub (11) → Settings (12).")
 
-    add_screenshot_placeholder(doc, "Hình 2.1.1", "Design System (Color Palette, Typography Inter/JetBrains Mono & Component Library) trên Figma", "Chụp Page 'Design System' trong file Figma CMP186_Nhom7_MarkFlow_Studio.")
-    add_screenshot_placeholder(doc, "Hình 2.1.2", "Sơ đồ Wireframe & Prototype Flow kết nối 12 màn hình trên Figma", "Chụp chế độ Prototype (hiển thị các mũi tên xanh nối giữa 12 Frame màn hình).")
+    add_screenshot_placeholder(doc, "Hình 2.1.1", "Design System (Color Palette, Typography Inter/JetBrains Mono & Component Library) trên Figma", "Chụp Page 'Design System' trong file Figma.", "fig_2_1_1_design_system.png")
+    add_screenshot_placeholder(doc, "Hình 2.1.2", "Sơ đồ Wireframe & Prototype Flow kết nối 12 màn hình trên Figma", "Chụp chế độ Prototype nối giữa 12 Frame màn hình.", "fig_2_1_2_wireframe_flow.png")
 
     figma_screens = [
         ("01", "Landing Page — Trang giới thiệu hệ thống & 8 công cụ", "Lê Minh Đạt"),
@@ -429,11 +442,13 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str):
         ("12", "Cài đặt tài khoản, API Key cho n8n Auto-Ingest & Xuất/Nhập Presets JSON", "Đoàn Tuấn Minh"),
     ]
     for code, title, owner in figma_screens:
+        fig_num = int(code) + 2
         add_screenshot_placeholder(
             doc,
-            f"Hình 2.1.{int(code)+2}",
+            f"Hình 2.1.{fig_num}",
             f"Màn hình {code}/12 — {title} (Thiết kế: {owner})",
-            f"Chụp Frame High-Fidelity Màn hình {code} từ Figma (nền sáng, khớp 100% giao diện web thực tế).",
+            f"Chụp Frame High-Fidelity Màn hình {code} từ Figma.",
+            f"fig_2_1_{fig_num}_screen{code}.png",
         )
 
     # --- 2.2 AI AGENT ---
@@ -511,15 +526,15 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str):
     )
 
     git_screens = [
-        ("2.3.1", "Lê Minh Đạt", "Đồ thị nhánh tổng thể (main, develop, 6 nhánh feature/*, tag v1.0.0) trên Sourcetree"),
-        ("2.3.2", "Phan Quốc Minh", "Lịch sử Commit chuẩn Conventional Commits & khung Diff mã nguồn trên Sourcetree"),
-        ("2.3.3", "Lê Hoàng Huy", "Minh họa thao tác Git Rebase nhánh feature/watermark-designer trên Sourcetree"),
-        ("2.3.4", "Cao Minh Tiến", "Minh họa thao tác Git Cherry-pick từ hotfix/preset-validation trên Sourcetree"),
-        ("2.3.5", "Nguyễn Minh Tiến", "Quản lý nhánh feature/pdf-watermark-history & kiểm tra Submodule trên Sourcetree"),
-        ("2.3.6", "Đoàn Tuấn Minh", "Quy trình Pull Request, Code Review & Merge xanh CI trên GitHub"),
+        ("2.3.1", "Lê Minh Đạt", "Đồ thị nhánh tổng thể (main, develop, 6 nhánh feature/*, tag v1.0.0) trên Sourcetree", ""),
+        ("2.3.2", "Phan Quốc Minh", "Lịch sử Commit chuẩn Conventional Commits & khung Diff mã nguồn trên Sourcetree", ""),
+        ("2.3.3", "Lê Hoàng Huy", "Minh họa thao tác Git Rebase nhánh feature/watermark-designer trên Sourcetree", ""),
+        ("2.3.4", "Cao Minh Tiến", "Minh họa thao tác Git Cherry-pick từ hotfix/preset-validation trên Sourcetree", ""),
+        ("2.3.5", "Nguyễn Minh Tiến", "Quản lý nhánh & Git Submodule shared-brand-kit trên Sourcetree", ""),
+        ("2.3.6", "Đoàn Tuấn Minh", "Quy trình Pull Request #1 (Submodule + Dockerignore) đạt All checks have passed trên GitHub", "fig_2_3_6_github_pr1.png"),
     ]
-    for code, owner, desc in git_screens:
-        add_screenshot_placeholder(doc, f"Hình {code}", f"{desc} ({owner})", f"Mở kho markflow-studio trên Sourcetree v3.4.33 / GitHub và chụp góc nhìn riêng của {owner}.")
+    for code, owner, desc, img in git_screens:
+        add_screenshot_placeholder(doc, f"Hình {code}", f"{desc} ({owner})", f"Mở kho markflow-studio trên Sourcetree v3.4.33 và chụp góc nhìn riêng của {owner}.", img)
 
     # --- 2.4 TRELLO ---
     add_heading_styled(doc, "2.4. Quản lý dự án với Trello (1 điểm)", 2)
@@ -633,13 +648,13 @@ CMD ["sh", "-c", "npx prisma db push --skip-generate || true; node dist/server.j
     )
 
     docker_screens = [
-        ("2.5.1", "Giao diện Containers trên Docker Desktop hiển thị đủ 4 container (postgres, backend, frontend, n8n) đang chạy"),
-        ("2.5.2", "Giao diện Images trên Docker Desktop hiển thị dung lượng tối ưu của markflow-frontend và markflow-backend"),
-        ("2.5.3", "Trang Docker Hub Public hiển thị 2 kho Image công khai với kỹ thuật đa Tags (v1.0.0, latest, prod)"),
-        ("2.5.4", "Terminal chạy docker compose ps và kiểm tra /api/health trả trạng thái kết nối PostgreSQL thành công"),
+        ("2.5.1", "Giao diện Containers trên Docker Desktop hiển thị đủ 4 container (postgres, backend, frontend, n8n) đang chạy xanh", ""),
+        ("2.5.2", "Giao diện Images trên Docker Desktop hiển thị dung lượng tối ưu của markflow-frontend và markflow-backend", ""),
+        ("2.5.3", "Trang Docker Hub Public (pqminh4/markflow-frontend) với kỹ thuật đa Tags (prod, latest, v1.0.0 — 20.06 MB)", "fig_2_5_3_dockerhub_tags.png"),
+        ("2.5.4", "Ứng dụng MarkFlow Studio chạy từ Docker Compose (http://localhost:3000) kết nối sống Engine Online • PostgreSQL", "fig_2_5_4_docker_postgres_live.png"),
     ]
-    for code, desc in docker_screens:
-        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp Docker Desktop (Containers/Images) và trang Docker Hub Public.")
+    for code, desc, img in docker_screens:
+        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp tab Containers / Images trực tiếp trên ứng dụng Docker Desktop (4 container đang chạy sẵn trên máy).", img)
 
     # --- 2.6 CI/CD ---
     add_heading_styled(doc, "2.6. CI/CD với GitHub Actions (0,5 điểm)", 2)
@@ -669,12 +684,12 @@ CMD ["sh", "-c", "npx prisma db push --skip-generate || true; node dist/server.j
     )
 
     ci_screens = [
-        ("2.6.1", "Trạng thái Pipeline FAILED (đỏ) khi kiểm thử phát hiện lỗi hồi quy — chứng minh cổng chất lượng chặn code lỗi"),
-        ("2.6.2", "Trạng thái Pipeline PASSED (xanh 100%) sau khi sửa lỗi, vượt qua cả 4 Job Build/Test, Trivy và Docker"),
-        ("2.6.3", "Danh sách lịch sử các lần chạy CI/CD (Workflow Runs History) theo từng nhánh và Pull Request trên GitHub"),
+        ("2.6.1", "Trạng thái Pipeline FAILED (#1 — run 51954965706) phát hiện lỗi phiên bản action — chứng minh cổng kiểm soát chất lượng CI", "fig_2_6_1_actions_failed.png"),
+        ("2.6.2", "Trạng thái Pipeline PASSED (#3 — run 51955176937) xanh 4/4 Job (Build/Test, Trivy v0.36.0, Docker Buildx, Vercel)", "fig_2_6_2_actions_passed.png"),
+        ("2.6.3", "Danh sách lịch sử các lần chạy CI/CD (Workflow Runs History) gồm đủ trạng thái Failed và Passed trên GitHub Actions", "fig_2_6_3_actions_history.png"),
     ]
-    for code, desc in ci_screens:
-        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp tab Actions trên GitHub (chọn rõ cả lần chạy Failed và lần chạy Passed).")
+    for code, desc, img in ci_screens:
+        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp tab Actions trên GitHub.", img)
 
     # --- 2.7 VERCEL + N8N + TRIVY ---
     add_heading_styled(doc, "2.7. Triển khai hệ thống (Cloud Vercel) và các Tool mở rộng (1 điểm)", 2)
@@ -695,12 +710,13 @@ CMD ["sh", "-c", "npx prisma db push --skip-generate || true; node dist/server.j
     )
 
     ext_screens = [
-        ("2.7.1", f"Bảng điều khiển Vercel Dashboard & ứng dụng MarkFlow Studio hoạt động Live tại {vercel_url}"),
-        ("2.7.2", "Giao diện 2 Workflow Automation trên n8n (Notify & Auto-Ingest) và nhật ký Webhook 200 OK"),
-        ("2.7.3", "Kết quả quét bảo mật tự động bằng Trivy Scanner & npm audit trong GitHub Actions"),
+        ("2.7.1", f"Ứng dụng MarkFlow Studio hoạt động Live Production trên Cloud Vercel ({vercel_url}) — Màn hình Dashboard KPI", "fig_2_7_1_vercel_dashboard.png"),
+        ("2.7.2", "Minh chứng xử lý thực tế trên Vercel Production — Màn hình 05 Thiết kế Watermark Canvas & nén 3 ảnh mẫu giảm 98%", "fig_2_7_1b_vercel_studio.png"),
+        ("2.7.3", "Trung tâm Automation n8n gửi Webhook sống tới container markflow-n8n trả về HTTP 200 OK (logged_high_savings, 145 ms)", "fig_2_7_2_n8n_webhook_200.png"),
+        ("2.7.4", "Kết quả quét lỗ hổng bảo mật tự động bằng Trivy Scanner (v0.36.0) & npm audit trong GitHub Actions", "fig_2_7_3_trivy_security.png"),
     ]
-    for code, desc in ext_screens:
-        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp Vercel Dashboard + Web Live, sơ đồ node n8n, và log Trivy Security Scan.")
+    for code, desc, img in ext_screens:
+        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp Vercel Live, n8n Webhook 200 OK, và Trivy Security Scan.", img)
 
     doc.add_page_break()
 
@@ -892,11 +908,12 @@ def build_opening_slides(github_url: str, vercel_url: str):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--github-url", default="https://github.com/pqminh-4/markflow-studio")
-    parser.add_argument("--vercel-url", default="https://markflow-studio.vercel.app")
-    parser.add_argument("--dockerhub-url", default="https://hub.docker.com/u/pqminh4")
+    parser.add_argument("--vercel-url", default="https://markflow-studio-ivory.vercel.app")
+    parser.add_argument("--dockerhub-url", default="https://hub.docker.com/r/pqminh4/markflow-frontend")
+    parser.add_argument("--figma-url", default="https://www.figma.com/design/8D8eEBYgEdAqJtsSd0ktjG")
     args = parser.parse_args()
 
-    build_word_report(args.github_url, args.vercel_url, args.dockerhub_url)
+    build_word_report(args.github_url, args.vercel_url, args.dockerhub_url, args.figma_url)
     build_opening_slides(args.github_url, args.vercel_url)
 
 

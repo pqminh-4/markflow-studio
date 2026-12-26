@@ -91,7 +91,7 @@
 - **Công cụ & Link Actions:** GitHub Actions — https://github.com/pqminh-4/markflow-studio/actions
 - **Pipeline 4 Job (`.github/workflows/ci-cd.yml`):**
   1. `ci-build-and-test`: `actions/checkout@v4`, `actions/setup-node@v4` (Node 20 + npm cache), `tsc --noEmit`, `vitest run` (BE + FE), `npm run build`, `actions/upload-artifact@v4`.
-  2. `security-scan`: `npm audit --omit=dev` + `aquasecurity/trivy-action@0.28.0`.
+  2. `security-scan`: `npm audit --omit=dev` + `aquasecurity/trivy-action@v0.36.0`.
   3. `docker-publish`: `docker/setup-buildx-action@v3`, `docker/login-action@v3`, `docker/build-push-action@v6` build & push đa tags.
   4. `deploy-vercel`: `amondnet/vercel-action@v25` triển khai bản Production lên Vercel.
 

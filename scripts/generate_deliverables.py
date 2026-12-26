@@ -660,7 +660,7 @@ CMD ["sh", "-c", "npx prisma db push --skip-generate || true; node dist/server.j
             ["actions/checkout", "v4", "Tải mã nguồn nhánh/PR hiện tại vào máy ảo runner ubuntu-latest."],
             ["actions/setup-node", "v4", "Thiết lập môi trường Node.js 20 kèm cơ chế cache package-lock.json tăng tốc CI."],
             ["actions/upload-artifact", "v4", "Lưu trữ bản build tĩnh frontend/dist phục vụ kiểm chứng và truy vết."],
-            ["aquasecurity/trivy-action", "0.28.0", "Quét lỗ hổng CVE/IaC mức độ HIGH & CRITICAL trên toàn bộ kho mã nguồn."],
+            ["aquasecurity/trivy-action", "v0.36.0", "Quét lỗ hổng CVE/IaC mức độ HIGH & CRITICAL trên toàn bộ kho mã nguồn."],
             ["docker/setup-buildx-action", "v3", "Kích hoạt bộ máy build container Docker Buildx hiện đại."],
             ["docker/login-action & build-push-action", "v3 / v6", "Đăng nhập Docker Hub an toàn qua GitHub Secrets, build và đẩy đa tags."],
             ["amondnet/vercel-action", "v25", "Kết nối Vercel API để triển khai tự động môi trường Production."],
@@ -687,7 +687,7 @@ CMD ["sh", "-c", "npx prisma db push --skip-generate || true; node dist/server.j
 
     add_body(doc, "Nhằm mở rộng khả năng tự động hóa vận hành và nâng cao an toàn mã nguồn, nhóm tích hợp thêm 02 công cụ mở rộng chuyên sâu:", bold_prefix="Các Tool mở rộng áp dụng:")
     add_bullet(doc, "1. Automation Workflow — n8n (Self-hosted Container): ", "Triển khai trực tiếp trong docker-compose.yml (cổng 5678) với 02 kịch bản workflow chuẩn JSON import 1-click: (a) Luồng 01-job-completed-notify-log.json lắng nghe Webhook từ MarkFlow sau mỗi lô xử lý, chuẩn hóa JSON, dùng node điều kiện IF kiểm tra tỉ lệ tiết kiệm dung lượng ≥ 30% rồi tự động gửi thông báo và ghi báo cáo; (b) Luồng 02-auto-ingest-watermark.json tiếp nhận ảnh đầu vào tự động, gọi HTTP Request tới POST /api/n8n/auto-process xác thực qua header x-api-key để đóng dấu và chuyển WebP hoàn toàn không cần thao tác thủ công.")
-    add_bullet(doc, "2. Security Tool — Trivy Scanner, npm audit & Helmet: ", "Tích hợp Trivy (aquasecurity/trivy-action@0.28.0) và npm audit trực tiếp vào Pipeline GitHub Actions nhằm phát hiện sớm lỗ hổng bảo mật thư viện bên thứ ba và lỗi cấu hình container; đồng thời tầng API trang bị Helmet thiết lập các HTTP Security Headers an toàn, xác thực JWT và khóa API Key riêng cho tích hợp n8n.")
+    add_bullet(doc, "2. Security Tool — Trivy Scanner, npm audit & Helmet: ", "Tích hợp Trivy (aquasecurity/trivy-action@v0.36.0) và npm audit trực tiếp vào Pipeline GitHub Actions nhằm phát hiện sớm lỗ hổng bảo mật thư viện bên thứ ba và lỗi cấu hình container; đồng thời tầng API trang bị Helmet thiết lập các HTTP Security Headers an toàn, xác thực JWT và khóa API Key riêng cho tích hợp n8n.")
     add_body(
         doc,
         "Việc bổ sung n8n và Trivy giúp rút ngắn hơn 80% thời gian vận hành hậu kỳ lặp lại của đội truyền thông (từ khâu nhận ảnh, đóng dấu đến báo cáo kết quả), đồng thời nâng cao độ tin cậy và an toàn bảo mật của sản phẩm trước mỗi lần phát hành lên Cloud.",

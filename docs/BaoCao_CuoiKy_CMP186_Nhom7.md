@@ -11,7 +11,7 @@
   - **Docker Hub Registry (Public Multi-Tags):** https://hub.docker.com/r/pqminh4/markflow-frontend & https://hub.docker.com/r/pqminh4/markflow-backend *(đã đẩy thật `v1.0.0`, `latest`, `prod`)*
   - **Figma Design (12 màn hình):** https://www.figma.com/design/8D8eEBYgEdAqJtsSd0ktjG
   - **Git Submodule (`shared-brand-kit`):** https://github.com/pqminh-4/markflow-brand-kit • **PR #1:** https://github.com/pqminh-4/markflow-studio/pull/1
-  - **Trello Board (4 Sprint):** `[Dán Link Trello Board Public của Nhóm 7]`
+  - **Trello Board (4 Sprint — Public):** https://trello.com/b/oJOtdGHe/cmp186-nhom-7-markflow-studio
 
 ---
 
@@ -78,7 +78,7 @@
 - **Kỹ thuật cơ bản & nâng cao áp dụng thực tế:** Conventional Commits, Commit History, Merge `--no-ff`, **Git Rebase** (`feature/watermark-designer`), **Git Cherry-pick** (`feature/resize-presets` lấy bản vá từ `hotfix/preset-validation`), **Git Submodule** (`feature/pdf-watermark-history`), Pull Request & Code Review.
 
 ### 2.4. Quản lý dự án — Trello (1 điểm)
-- **Công cụ & Link Board:** Trello — `[Dán Link Trello Board Public của Nhóm 7]`
+- **Công cụ & Link Board:** Trello — https://trello.com/b/oJOtdGHe/cmp186-nhom-7-markflow-studio
 - **Cấu trúc Kanban:** 4 danh sách chuẩn (`Backlog`, `To-do`, `In Progress/Doing`, `Done`), 24 thẻ chi tiết xuyên suốt **4 Sprint tuần (01/12 – 28/12/2026)**, gắn 6 nhãn màu, phân công đầy đủ 6 thành viên kèm Checklist và Deadline (chi tiết trong [`docs/Trello_Board_Blueprint.md`](./Trello_Board_Blueprint.md) & [`docs/Trello_Cards_Import.csv`](./Trello_Cards_Import.csv)).
 
 ### 2.5. Container với Docker & Docker Hub (1 điểm)

@@ -238,7 +238,7 @@ def add_styled_table(doc: Document, headers, rows, col_widths=None):
     sp.paragraph_format.space_after = Pt(4)
 
 
-def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figma_url: str):
+def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figma_url: str, trello_url: str):
     doc = Document()
 
     for sec in doc.sections:
@@ -354,7 +354,7 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figm
             ["GitHub Actions CI/CD", f"{github_url}/actions", "Pipeline 4 Job (Build/Vitest, Trivy v0.36.0, Docker Buildx, Vercel) — đủ Failed & Passed"],
             ["Docker Hub Registry", dockerhub_url, "Public Tags đã push thật: v1.0.0, latest, prod (markflow-frontend 20MB & markflow-backend)"],
             ["Figma UX/UI (12 Screens)", figma_url, "Live Figma File — Design System Tokens, Wireframe Flow & 12 High-Fidelity Screens"],
-            ["Trello Board (4 Sprints)", "[Dán Link Trello Board Public của Nhóm 7]", "Import nhanh từ docs/Trello_Cards_Import.csv (4 cột / 24 thẻ)"],
+            ["Trello Board (4 Sprints)", trello_url, "Public Board nền sáng — 4 cột Kanban, 18+ thẻ, 6 nhãn màu, Checklist & Deadline"],
         ],
         [1.6, 2.9, 2.1],
     )
@@ -526,7 +526,7 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figm
     )
 
     git_screens = [
-        ("2.3.1", "Lê Minh Đạt", "Đồ thị nhánh tổng thể (main, develop, 6 nhánh feature/*, tag v1.0.0) trên Sourcetree", ""),
+        ("2.3.1", "Lê Minh Đạt", "Đồ thị nhánh tổng thể (main, develop, 6 nhánh feature/*, tag v1.0.0) & Diff Trivy trên Sourcetree v3.4.33", "fig_2_3_1_sourcetree_overview.png"),
         ("2.3.2", "Phan Quốc Minh", "Lịch sử Commit chuẩn Conventional Commits & khung Diff mã nguồn trên Sourcetree", ""),
         ("2.3.3", "Lê Hoàng Huy", "Minh họa thao tác Git Rebase nhánh feature/watermark-designer trên Sourcetree", ""),
         ("2.3.4", "Cao Minh Tiến", "Minh họa thao tác Git Cherry-pick từ hotfix/preset-validation trên Sourcetree", ""),
@@ -538,7 +538,7 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figm
 
     # --- 2.4 TRELLO ---
     add_heading_styled(doc, "2.4. Quản lý dự án với Trello (1 điểm)", 2)
-    add_body(doc, "Trello — Link dự án: [Dán Link Trello Board Public của Nhóm 7 tại đây].", bold_prefix="Tên công cụ & Liên kết bắt buộc: ")
+    add_body(doc, f"Trello (Public Board — Light Theme) — Link dự án: {trello_url}", bold_prefix="Tên công cụ & Liên kết bắt buộc: ")
     add_body(
         doc,
         "Nhóm tổ chức không gian làm việc Kanban trên Trello gồm 4 danh sách chuẩn (Backlog, To-do, In Progress/Doing, Done), phân chia 24 thẻ công việc xuyên suốt 4 Sprint tuần (01/12/2026 – 28/12/2026), gắn 6 nhãn màu theo mảng kỹ thuật (UX/UI Figma, Frontend, Backend/DB, DevOps/CI-CD, Cloud & n8n, Docs & QA) và gán rõ thành viên cùng Checklist + Deadline cho từng thẻ.",
@@ -556,14 +556,14 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figm
     )
 
     trello_screens = [
-        ("2.4.1", "Toàn cảnh Trello Board nền sáng đủ 4 cột Backlog – To-do – In Progress/Doing – Done"),
-        ("2.4.2", "Chi tiết 1 thẻ công việc (Card Detail) có Mô tả, Checklist hoàn thành, Thành viên & Deadline"),
-        ("2.4.3", "Chế độ lọc theo Thành viên & Nhãn màu chứng minh phân công đồng đều 6 thành viên"),
-        ("2.4.4", "Lịch trình Timeline / Calendar thể hiện kế hoạch 4 Sprint theo tuần và các mốc Deadline"),
-        ("2.4.5", "Nhật ký hoạt động (Activity Log) minh chứng quá trình kéo thả cập nhật tiến độ thật"),
+        ("2.4.1", "Toàn cảnh Trello Board nền sáng Public đủ 4 cột Backlog – To-do – In Progress/Doing – Done", "fig_2_4_1_trello_board.png"),
+        ("2.4.2", "Chi tiết thẻ công việc [S4-02] có Mô tả, Nhãn màu, Deadline (Dec 30) & Checklist tiến độ (3/4 — 75%)", "fig_2_4_2_trello_card_detail.png"),
+        ("2.4.3", "Chế độ lọc theo Nhãn màu (DevOps/Docker & Docs & QA) minh chứng phân loại công việc theo từng mảng", "fig_2_4_3_trello_filter.png"),
+        ("2.4.4", "Thẻ hoàn thành Sprint 3 [S3-01] với Deadline xanh (Dec 20 — Complete) & Checklist hoàn tất 4/4 (100%)", "fig_2_4_4_trello_sprint_done.png"),
+        ("2.4.5", "Nhật ký hoạt động (Activity Log) trên Trello minh chứng quá trình tạo thẻ, gán nhãn và cập nhật tiến độ thật", "fig_2_4_5_trello_activity.png"),
     ]
-    for code, desc in trello_screens:
-        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp màn hình Trello Board (ưu tiên nền sáng rõ chữ).")
+    for code, desc, img in trello_screens:
+        add_screenshot_placeholder(doc, f"Hình {code}", desc, "Chụp màn hình Trello Board (ưu tiên nền sáng rõ chữ).", img)
 
     # --- 2.5 DOCKER ---
     add_heading_styled(doc, "2.5. Container với Docker & Docker Hub (1 điểm)", 2)
@@ -911,9 +911,10 @@ def main():
     parser.add_argument("--vercel-url", default="https://markflow-studio-ivory.vercel.app")
     parser.add_argument("--dockerhub-url", default="https://hub.docker.com/r/pqminh4/markflow-frontend")
     parser.add_argument("--figma-url", default="https://www.figma.com/design/8D8eEBYgEdAqJtsSd0ktjG")
+    parser.add_argument("--trello-url", default="https://trello.com/b/oJOtdGHe/cmp186-nhom-7-markflow-studio")
     args = parser.parse_args()
 
-    build_word_report(args.github_url, args.vercel_url, args.dockerhub_url, args.figma_url)
+    build_word_report(args.github_url, args.vercel_url, args.dockerhub_url, args.figma_url, args.trello_url)
     build_opening_slides(args.github_url, args.vercel_url)
 
 

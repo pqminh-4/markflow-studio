@@ -11,5 +11,4 @@ coverage/
 frontend/dist/
 backend/dist/
 *.zip
-
-.vercel
+docs/

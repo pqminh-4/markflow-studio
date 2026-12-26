@@ -1,0 +1,89 @@
+{
+  "name": "MarkFlow 01 — Job Completed Notify & Report",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "markflow-job-completed",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-trigger",
+      "name": "MarkFlow Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst data = body.data || {};\nconst saved = Number(data.savedPercent || 0);\nconst totalFiles = Number(data.totalFiles || 0);\nconst presetName = data.presetName || 'Custom Studio';\nconst jobId = data.jobId || 'unknown';\nconst level = saved >= 30 ? 'HIGH_OPTIMIZATION' : 'STANDARD';\nreturn [{ json: {\n  event: body.event || 'job.completed',\n  jobId,\n  presetName,\n  totalFiles,\n  savedPercent: saved,\n  optimizationLevel: level,\n  summaryText: `[MarkFlow Studio] Hoàn tất ${jobId}: ${totalFiles} tệp (${presetName}) — Tiết kiệm ${saved}% dung lượng!`,\n  processedAt: body.timestamp || new Date().toISOString()\n}}];"
+      },
+      "id": "node-normalize",
+      "name": "Normalize Job Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false },
+          "conditions": [
+            {
+              "id": "cond-saved",
+              "leftValue": "={{ $json.savedPercent }}",
+              "rightValue": 30,
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ]
+        }
+      },
+      "id": "node-if-saved",
+      "name": "Tiết kiệm >= 30%?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [740, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'logged_high_savings', jobId: $json.jobId, message: $json.summaryText }) }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "node-respond-high",
+      "name": "Respond High Savings OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1000, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'logged_standard', jobId: $json.jobId, message: $json.summaryText }) }}",
+        "options": { "responseCode": 200 }
+      },
+      "id": "node-respond-std",
+      "name": "Respond Standard OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1000, 400]
+    }
+  ],
+  "connections": {
+    "MarkFlow Webhook Trigger": {
+      "main": [[{ "node": "Normalize Job Payload", "type": "main", "index": 0 }]]
+    },
+    "Normalize Job Payload": {
+      "main": [[{ "node": "Tiết kiệm >= 30%?", "type": "main", "index": 0 }]]
+    },
+    "Tiết kiệm >= 30%?": {
+      "main": [
+        [{ "node": "Respond High Savings OK", "type": "main", "index": 0 }],
+        [{ "node": "Respond Standard OK", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": true }
+}

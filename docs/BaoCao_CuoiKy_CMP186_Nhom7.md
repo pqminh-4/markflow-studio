@@ -65,7 +65,7 @@
 - **Wireframe, High-Fidelity (12 màn hình ≥ 10 màn hình) & Prototype Flow:** Chi tiết đặc tả tại [`docs/Figma_DesignSystem_12Screens_Spec.md`](./Figma_DesignSystem_12Screens_Spec.md). Mỗi thành viên thiết kế 2 màn hình đồng bộ 100% với giao diện React thực tế.
 
 ### 2.2. Phát triển hệ thống với AI Agent — Antigravity (1 điểm)
-- **IDE & Model:** Google Antigravity IDE với dòng Model Gemini hỗ trợ lập kế hoạch (`/plan`), phỏng vấn yêu cầu (`/grill-me`), Preview diff mã nguồn, Skills/MCP và chạy lệnh kiểm chứng tự động.
+- **IDE & Model:** Google Antigravity IDE & Antigravity App với các dòng Model **Gemini Neon (Extra High)**, **Gemini Hydrogen (Medium/High)** và **Gemini Helium (Medium/High)** hỗ trợ `/plan`, `/grill-me`, Sidebar Agent, Preview diff, MCP Servers (Figma, Vercel, Docker) và chạy kiểm thử trực tiếp.
 - **Kiến trúc:** Modular Monolith + Serverless Adapter (`backend/src/server.ts` dùng cho Docker & `api/index.ts` dùng cho Vercel Serverless) + Event-driven Webhook (n8n).
 - **Kết quả kiểm thử tự động:**
   - Backend: **8/8 tests PASS** (`processor.test.ts` — Sharp Watermark/Resize/WebP, `pdf-lib` Watermark + Footer, Naming Service, CRUD Presets, ZIP Archive, `x-api-key` n8n Auto-Process).

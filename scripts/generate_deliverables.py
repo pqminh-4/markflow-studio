@@ -10,7 +10,7 @@ import argparse
 from pathlib import Path
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
@@ -25,6 +25,22 @@ from pptx.enum.shapes import MSO_SHAPE
 ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = ROOT / "docs"
 SHOTS_DIR = DOCS_DIR / "screenshots"
+ASSETS_DIR = DOCS_DIR / "assets"
+
+
+def set_table_no_borders(table):
+    tblPr = table._tbl.tblPr
+    borders = parse_xml(
+        f'<w:tblBorders {nsdecls("w")}>'
+        '<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        "</w:tblBorders>"
+    )
+    tblPr.append(borders)
 
 
 def set_cell_shading(cell, fill_hex: str):
@@ -241,87 +257,171 @@ def add_styled_table(doc: Document, headers, rows, col_widths=None):
 def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figma_url: str, trello_url: str):
     doc = Document()
 
+    # Chuẩn khổ giấy A4 & căn lề theo mẫu [1]-Trang-bia-bao-cao.docx của HUTECH
     for sec in doc.sections:
-        sec.top_margin = Inches(0.85)
-        sec.bottom_margin = Inches(0.85)
-        sec.left_margin = Inches(1.0)
-        sec.right_margin = Inches(0.85)
+        sec.page_width = Inches(8.27)
+        sec.page_height = Inches(11.69)
+        sec.top_margin = Inches(0.79)
+        sec.bottom_margin = Inches(0.79)
+        sec.left_margin = Inches(1.18)
+        sec.right_margin = Inches(0.79)
         sec.different_first_page_header_footer = True
         add_page_number(sec)
 
-    # ==================== TRANG BÌA ====================
-    cover_tbl = doc.add_table(rows=1, cols=1)
-    cover_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(cover_tbl, color="1E3A8A", sz="18")
-    cc = cover_tbl.cell(0, 0)
-    set_cell_margins(cc, 260, 260, 220, 220)
+    # ==================== TRANG BÌA (CHUẨN MẪU [1]-Trang-bia-bao-cao.docx) ====================
+    # Header 1x2 không viền: Logo HUTECH bên trái | Bộ GD&ĐT + Trường ĐH Công nghệ TP.HCM bên phải
+    hdr_tbl = doc.add_table(rows=1, cols=2)
+    hdr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    set_table_no_borders(hdr_tbl)
+    hdr_tbl.autofit = False
 
-    def c_para(text, size, bold=False, color=(15, 23, 42), space_after=6, italic=False):
-        p = cc.add_paragraph()
+    c_logo = hdr_tbl.cell(0, 0)
+    c_school = hdr_tbl.cell(0, 1)
+    c_logo.width = Inches(1.95)
+    c_school.width = Inches(4.35)
+    c_logo.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    c_school.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+
+    logo_path = ASSETS_DIR / "hutech_logo.jpg"
+    p_logo = c_logo.paragraphs[0]
+    p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_logo.paragraph_format.space_before = Pt(0)
+    p_logo.paragraph_format.space_after = Pt(0)
+    if logo_path.exists():
+        p_logo.add_run().add_picture(str(logo_path), width=Inches(1.85))
+
+    p_b1 = c_school.paragraphs[0]
+    p_b1.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_b1.paragraph_format.space_before = Pt(2)
+    p_b1.paragraph_format.space_after = Pt(4)
+    r_b1 = p_b1.add_run("BỘ GIÁO DỤC VÀ ĐÀO TẠO")
+    r_b1.font.name = "Times New Roman"
+    r_b1.font.size = Pt(12.5)
+    r_b1.font.color.rgb = RGBColor(0, 0, 0)
+
+    p_b2 = c_school.add_paragraph()
+    p_b2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_b2.paragraph_format.space_before = Pt(0)
+    p_b2.paragraph_format.space_after = Pt(0)
+    r_b2 = p_b2.add_run("TRƯỜNG ĐẠI HỌC CÔNG NGHỆ TP. HCM")
+    r_b2.font.name = "Times New Roman"
+    r_b2.font.size = Pt(12.5)
+    r_b2.bold = True
+    r_b2.font.color.rgb = RGBColor(0, 0, 0)
+
+    def cover_center(text, size, bold=False, italic=False, sp_before=0, sp_after=0):
+        p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_after = Pt(space_after)
+        p.paragraph_format.space_before = Pt(sp_before)
+        p.paragraph_format.space_after = Pt(sp_after)
+        p.paragraph_format.line_spacing = 1.2
         r = p.add_run(text)
         r.font.name = "Times New Roman"
         r.font.size = Pt(size)
         r.bold = bold
         r.italic = italic
-        r.font.color.rgb = RGBColor(*color)
+        r.font.color.rgb = RGBColor(0, 0, 0)
         return p
 
-    cc.paragraphs[0].text = ""
-    c_para("BỘ GIÁO DỤC VÀ ĐÀO TẠO", 13, True, (30, 58, 138), 2)
-    c_para("TRƯỜNG ĐẠI HỌC CÔNG NGHỆ TP. HỒ CHÍ MINH (HUTECH)", 14, True, (30, 58, 138), 2)
-    c_para("KHOA CÔNG NGHỆ THÔNG TIN", 13, True, (79, 70, 229), 26)
+    # BÁO CÁO ĐỒ ÁN
+    cover_center("BÁO CÁO ĐỒ ÁN", 16, bold=True, sp_before=44, sp_after=22)
 
-    c_para("BÁO CÁO ĐỒ ÁN CUỐI KỲ", 22, True, (185, 28, 28), 6)
-    c_para("HỌC PHẦN: CÔNG CỤ VÀ MÔI TRƯỜNG PHÁT TRIỂN PHẦN MỀM (CMP186)", 13, True, (15, 23, 42), 20)
-
-    c_para("ĐỀ TÀI:", 12, True, (71, 85, 105), 4)
-    c_para(
+    # TÊN ĐỀ TÀI
+    cover_center(
         "HỆ THỐNG TỰ ĐỘNG ĐÓNG DẤU BẢN QUYỀN (WATERMARK),\n"
         "ĐỔI KÍCH THƯỚC VÀ CHUẨN HÓA TÀI NGUYÊN HÌNH ẢNH – TÀI LIỆU\n"
         "TRUYỀN THÔNG HÀNG LOẠT (MARKFLOW STUDIO)",
-        15,
-        True,
-        (30, 58, 138),
-        10,
+        14.5,
+        bold=True,
+        sp_before=4,
+        sp_after=6,
     )
-    c_para("Auto-Watermark & Media Batch Processor", 12.5, False, (79, 70, 229), 24, True)
+    cover_center(
+        "(Auto-Watermark & Media Batch Processor)",
+        13,
+        bold=False,
+        italic=True,
+        sp_before=0,
+        sp_after=30,
+    )
 
-    c_para("Giảng viên hướng dẫn: ThS. Bùi Phú Khuyên", 12.5, True, (15, 23, 42), 6)
-    c_para("Nhóm thực hiện: NHÓM 7 (06 Thành viên)", 12.5, True, (15, 23, 42), 14)
+    # Ngành & Tên học phần (hanging indent thẳng cột y hệt mẫu HUTECH)
+    def cover_meta_row(label: str, value: str, sp_after: int = 8):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.left_indent = Inches(1.85)
+        p.paragraph_format.first_line_indent = Inches(-1.40)
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(sp_after)
+        p.paragraph_format.line_spacing = 1.18
+        p.paragraph_format.tab_stops.add_tab_stop(Inches(1.85), WD_TAB_ALIGNMENT.LEFT)
+        r1 = p.add_run(f"{label}\t")
+        r1.font.name = "Times New Roman"
+        r1.font.size = Pt(13)
+        r1.font.color.rgb = RGBColor(0, 0, 0)
+        r2 = p.add_run(value)
+        r2.font.name = "Times New Roman"
+        r2.font.size = Pt(13)
+        r2.bold = True
+        r2.font.color.rgb = RGBColor(0, 0, 0)
 
-    members = [
-        ["1", "2410060273", "Lê Minh Đạt (Nhóm trưởng)", "Core, Auth, Dashboard, Docker, CI/CD, Vercel"],
-        ["2", "2410060238", "Phan Quốc Minh", "Batch Upload, Naming Engine & Xuất gói ZIP"],
-        ["3", "2410060274", "Lê Hoàng Huy", "Watermark Designer (Sharp) & Before–After Slider"],
-        ["4", "2410060294", "Cao Minh Tiến", "Resize đa kênh Social & Brand Presets CRUD"],
-        ["5", "2410060220", "Nguyễn Minh Tiến", "PDF Batch Watermark (pdf-lib) & Job History"],
-        ["6", "2410060257", "Đoàn Tuấn Minh", "Automation n8n Webhook Hub & API Key Settings"],
+    cover_meta_row("Ngành:", "CÔNG NGHỆ THÔNG TIN", sp_after=8)
+    cover_meta_row("Tên học phần:", "CÔNG CỤ VÀ MÔI TRƯỜNG PHÁT TRIỂN PHẦN MỀM (CMP186)", sp_after=30)
+
+    # Giảng viên hướng dẫn & Sinh viên thực hiện (khớp bố cục khối dưới bên phải mẫu HUTECH)
+    def cover_info_line(left_text: str, right_text: str, bold_right: bool = False, sp_after: int = 6):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.left_indent = Inches(1.15)
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(sp_after)
+        p.paragraph_format.tab_stops.add_tab_stop(Inches(3.15), WD_TAB_ALIGNMENT.LEFT)
+        r1 = p.add_run(f"{left_text}\t")
+        r1.font.name = "Times New Roman"
+        r1.font.size = Pt(13)
+        r1.font.color.rgb = RGBColor(0, 0, 0)
+        r2 = p.add_run(right_text)
+        r2.font.name = "Times New Roman"
+        r2.font.size = Pt(13)
+        r2.bold = bold_right
+        r2.font.color.rgb = RGBColor(0, 0, 0)
+
+    cover_info_line("Giảng viên hướng dẫn", ": ThS. Bùi Phú Khuyên", bold_right=True, sp_after=6)
+    cover_info_line("Sinh viên thực hiện", ": Nhóm 7 (06 sinh viên)", bold_right=True, sp_after=6)
+
+    # Danh sách 6 thành viên theo đúng định dạng MSSV — Họ tên của mẫu
+    members_cover = [
+        ("2410060273", "Lê Minh Đạt (Nhóm trưởng)"),
+        ("2410060238", "Phan Quốc Minh"),
+        ("2410060274", "Lê Hoàng Huy"),
+        ("2410060294", "Cao Minh Tiến"),
+        ("2410060220", "Nguyễn Minh Tiến"),
+        ("2410060257", "Đoàn Tuấn Minh"),
     ]
-    mtbl = cc.add_table(rows=1 + len(members), cols=4)
-    mtbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_table_borders(mtbl, color="94A3B8", sz="4")
-    for i, h in enumerate(["STT", "MSSV", "Họ và Tên", "Phụ trách chính"]):
-        set_cell_shading(mtbl.rows[0].cells[i], "EEF2FF")
-        set_cell_margins(mtbl.rows[0].cells[i], 50, 50, 70, 70)
-        p = mtbl.rows[0].cells[i].paragraphs[0]
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = p.add_run(h)
-        r.font.name = "Times New Roman"
-        r.font.size = Pt(10)
-        r.bold = True
-    for r_i, row in enumerate(members):
-        for c_i, val in enumerate(row):
-            set_cell_margins(mtbl.rows[r_i + 1].cells[c_i], 45, 45, 70, 70)
-            p = mtbl.rows[r_i + 1].cells[c_i].paragraphs[0]
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER if c_i < 2 else WD_ALIGN_PARAGRAPH.LEFT
-            r = p.add_run(val)
-            r.font.name = "Times New Roman"
-            r.font.size = Pt(9.5)
+    p_hdr_sv = doc.add_paragraph()
+    p_hdr_sv.paragraph_format.left_indent = Inches(1.15)
+    p_hdr_sv.paragraph_format.space_before = Pt(0)
+    p_hdr_sv.paragraph_format.space_after = Pt(3)
+    p_hdr_sv.paragraph_format.tab_stops.add_tab_stop(Inches(2.85), WD_TAB_ALIGNMENT.LEFT)
+    rh1 = p_hdr_sv.add_run("MSSV:\tHọ tên:")
+    rh1.font.name = "Times New Roman"
+    rh1.font.size = Pt(12.5)
+    rh1.bold = True
+    rh1.font.color.rgb = RGBColor(0, 0, 0)
 
-    c_para("", 10, False, (15, 23, 42), 20)
-    c_para("TP. Hồ Chí Minh, tháng 12 năm 2026", 12, True, (51, 65, 85), 4, True)
+    for mssv, fname in members_cover:
+        p_sv = doc.add_paragraph()
+        p_sv.paragraph_format.left_indent = Inches(1.15)
+        p_sv.paragraph_format.space_before = Pt(0)
+        p_sv.paragraph_format.space_after = Pt(3)
+        p_sv.paragraph_format.tab_stops.add_tab_stop(Inches(2.85), WD_TAB_ALIGNMENT.LEFT)
+        rs = p_sv.add_run(f"{mssv}\t{fname}")
+        rs.font.name = "Times New Roman"
+        rs.font.size = Pt(12.5)
+        rs.font.color.rgb = RGBColor(0, 0, 0)
+
+    # Dòng chân trang bìa (nằm gọn cuối Trang 1)
+    cover_center("TP. Hồ Chí Minh, 2026", 13.5, bold=False, sp_before=36, sp_after=0)
 
     doc.add_page_break()
 
@@ -453,8 +553,8 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figm
 
     # --- 2.2 AI AGENT ---
     add_heading_styled(doc, "2.2. Phát triển hệ thống với AI Agent — Antigravity (1 điểm)", 2)
-    add_body(doc, "Google Antigravity IDE tích hợp AI Agent (hỗ trợ chế độ /plan, /grill-me, Artifact Preview, Terminal Runner và MCP Servers).", bold_prefix="Tên công cụ IDE sử dụng: ")
-    add_body(doc, "Gemini (Chế độ Reasoning cao cho kiến trúc, lập kế hoạch & gỡ lỗi phức tạp; chế độ nhanh cho sinh mã UI lặp lại và kiểm thử).", bold_prefix="Model AI áp dụng: ")
+    add_body(doc, "Google Antigravity IDE & Antigravity App (hỗ trợ chế độ /plan, /grill-me, Artifact Preview, Sidebar Agent, Terminal Runner và MCP Servers: Figma, Vercel, Docker).", bold_prefix="Tên công cụ IDE sử dụng: ")
+    add_body(doc, "Gemini Neon (Extra High) cho lập kế hoạch kiến trúc & xử lý Batch/ZIP phức tạp; Gemini Hydrogen (Medium/High) cho phân tích Prisma Schema, Zod Presets, Sharp Vitest & pdf-lib; Gemini Helium (Medium/High) cho cấu hình n8n Automation & các tác vụ kiểm thử nhanh.", bold_prefix="Model AI áp dụng: ")
     add_body(doc, "Modular Monolith kết hợp Serverless Adapter & Event-driven Webhook. Toàn bộ lõi xử lý nghiệp vụ nằm tập trung trong thư mục backend/src/services/, được nạp bởi 2 điểm khởi chạy: backend/src/server.ts (chạy container Docker / Local) và api/index.ts (chạy Vercel Serverless Function).", bold_prefix="Kiến trúc hệ thống: ")
 
     add_code_block(
@@ -493,15 +593,15 @@ def build_word_report(github_url: str, vercel_url: str, dockerhub_url: str, figm
     add_bullet(doc, "4. Test & Debug tự động: ", "AI Agent tự phát hiện và sửa 3 lỗi thực tế trong quá trình kiểm thử: thiếu vite-env.d.ts cho ImportMeta.env, lỗi chọn phần tử trùng lặp trong React Testing Library, và lỗi cú pháp secrets trong job-level if của GitHub Actions — đạt kết quả cuối cùng 8/8 Backend tests & 3/3 Frontend tests PASS 100%.")
 
     ai_screens = [
-        ("2.2.1", "Lê Minh Đạt", "Cửa sổ Antigravity nền trắng hiển thị Artifact Implementation Plan (/plan) và sơ đồ kiến trúc"),
-        ("2.2.2", "Phan Quốc Minh", "Lịch sử chat Antigravity sinh module Batch Upload, Naming Engine và Preview diff code"),
-        ("2.2.3", "Lê Hoàng Huy", "Chat Antigravity xây dựng Sharp Watermark SVG/Tiled và kết quả chạy Vitest PASS"),
-        ("2.2.4", "Cao Minh Tiến", "Cấu trúc thư mục dự án (Folder Structure) và Prisma Schema trên Antigravity IDE"),
-        ("2.2.5", "Nguyễn Minh Tiến", "Gỡ lỗi (Test/Debug) xử lý tiếng Việt WinAnsi trong pdf-lib cùng Antigravity"),
-        ("2.2.6", "Đoàn Tuấn Minh", "Antigravity hỗ trợ tạo n8n Workflow JSON và kiểm tra cấu hình qua Terminal tích hợp"),
+        ("2.2.1", "Lê Minh Đạt", "Antigravity IDE nền trắng (Gemini Hydrogen Medium) phân tích schema.prisma, kiến trúc 6 bảng & xác thực JWT (Màn hình 01–02)", "fig_2_2_1_agy_dat.jpg"),
+        ("2.2.2", "Phan Quốc Minh", "Antigravity IDE nền trắng (Gemini Neon Extra High) phân tích batch.ts, Naming Engine & đóng gói Archiver ZIP trong RAM (Màn hình 03–04)", "fig_2_2_2_agy_quocminh.jpg"),
+        ("2.2.3", "Lê Hoàng Huy", "Antigravity IDE nền trắng (Gemini Hydrogen High) phân tích imageProcessor.ts & chạy kiểm thử Vitest PASS 8/8 test cases (Màn hình 05–06)", "fig_2_2_3_agy_huy.jpg"),
+        ("2.2.4", "Cao Minh Tiến", "Antigravity IDE nền trắng (Gemini Hydrogen High) kiểm duyệt presets.ts, Zod validation & lưu trữ PostgreSQL/Prisma (Màn hình 07–08)", "fig_2_2_4_agy_caominhtien.jpg"),
+        ("2.2.5", "Nguyễn Minh Tiến", "Antigravity IDE nền trắng (Gemini Hydrogen High) giải thích pdfProcessor.ts, xử lý tiếng Việt WinAnsi & chân trang PDF (Màn hình 09–10)", "fig_2_2_5_agy_nguyenminhtien.jpg"),
+        ("2.2.6", "Đoàn Tuấn Minh", "Antigravity IDE nền trắng (Gemini Helium Medium) kiểm duyệt 01-job-completed-notify-log.json, x-api-key & 2 luồng n8n (Màn hình 11–12)", "fig_2_2_6_agy_tuanminh.jpg"),
     ]
-    for code, owner, desc in ai_screens:
-        add_screenshot_placeholder(doc, f"Hình {code}", f"{desc} ({owner})", f"Chụp màn hình Antigravity IDE (Light Theme / nền trắng) của thành viên {owner}.")
+    for code, owner, desc, img in ai_screens:
+        add_screenshot_placeholder(doc, f"Hình {code}", f"{desc} ({owner})", f"Chụp màn hình Antigravity IDE (Light Theme / nền trắng) của thành viên {owner}.", img)
 
     # --- 2.3 GIT / SOURCETREE ---
     add_heading_styled(doc, "2.3. Quản lý mã nguồn với Sourcetree & GitHub (1 điểm)", 2)

@@ -29,7 +29,7 @@
 | 1 | `2410060273` | **Lê Minh Đạt** *(Nhóm trưởng)* | `feature/auth-dashboard` | Landing Page (01), Auth JWT & Dashboard (02), Core Infra, Docker, CI/CD, Vercel |
 | 2 | `2410060238` | **Phan Quốc Minh** | `feature/batch-upload-zip` | Batch Studio Upload & Naming Engine (03), Tiến độ & Xuất gói ZIP (04) |
 | 3 | `2410060274` | **Lê Hoàng Huy** | `feature/watermark-designer` | Thiết kế Watermark Canvas Preview (05), So sánh Trước/Sau Slider (06) |
-| 4 | `2410060294` | **Cao Minh Tiến** | `feature/resize-presets` | Đổi kích thước & Chuẩn hóa Social/Web (07), Thư viện Brand Presets CRUD (08) |
+| 4 | `2410060294` | **Cao Minh Tiến** (`@caominhtien96`) | `feature/resize-presets` | Đổi kích thước & Chuẩn hóa Social/Web (07), Thư viện Brand Presets CRUD (08) |
 | 5 | `2410060220` | **Nguyễn Minh Tiến** | `feature/pdf-watermark-history` | Đóng dấu Tài liệu PDF hàng loạt (09), Lịch sử & Thống kê Job History (10) |
 | 6 | `2410060257` | **Đoàn Tuấn Minh** | `feature/n8n-webhook-settings` | Trung tâm Automation & Webhook n8n (11), Cài đặt, API Key & Export JSON (12) |
 

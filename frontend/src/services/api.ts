@@ -2,6 +2,7 @@ import type {
   BatchJob,
   BatchResultPayload,
   DashboardStats,
+  FailedBatchItem,
   StudioConfig,
   UserInfo,
   WatermarkPreset,
@@ -11,8 +12,40 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
+export function getStoredToken(): string | null {
+  try {
+    return typeof localStorage !== 'undefined'
+      ? localStorage.getItem('markflow_token')
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (token) {
+      localStorage.setItem('markflow_token', token);
+    } else {
+      localStorage.removeItem('markflow_token');
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = localStorage.getItem('markflow_token');
+  const token = getStoredToken();
   const headers: Record<string, string> = {
     ...(init?.headers as Record<string, string>),
   };
@@ -25,16 +58,24 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `HTTP ${res.status}`);
+    throw new ApiError(res.status, data.error || `HTTP ${res.status}`);
   }
   return data as T;
 }
 
 export const api = {
   health: () =>
-    requestJson<{ status: string; service: string; storage: string; version: string }>('/health'),
+    requestJson<{
+      status: string;
+      service: string;
+      storage: string;
+      version: string;
+      brand?: string;
+    }>('/health'),
 
   stats: () => requestJson<DashboardStats>('/health/stats'),
+
+  me: () => requestJson<{ user: UserInfo }>('/auth/me'),
 
   login: (email: string, password: string) =>
     requestJson<{ token: string; user: UserInfo }>('/auth/login', {
@@ -62,16 +103,40 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  deletePreset: (id: string) =>
-    requestJson<{ deleted: boolean }>(`/presets/${id}`, { method: 'DELETE' }),
+  updatePreset: (id: string, payload: Partial<WatermarkPreset>) =>
+    requestJson<{ preset: WatermarkPreset }>(`/presets/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
 
-  listJobs: (type = 'ALL') =>
-    requestJson<{ jobs: BatchJob[] }>(`/jobs?type=${encodeURIComponent(type)}`),
+  deletePreset: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/presets/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  listJobs: (type = 'ALL', q = '') => {
+    const params = new URLSearchParams({ type });
+    if (q.trim()) params.set('q', q.trim());
+    return requestJson<{ jobs: BatchJob[] }>(`/jobs?${params.toString()}`);
+  },
+
+  getJob: (id: string) =>
+    requestJson<{ job: BatchJob }>(`/jobs/${encodeURIComponent(id)}`),
+
+  deleteJob: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/jobs/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 
   previewImage: async (file: File, cfg: StudioConfig, logoFile?: File | null) => {
     const fd = new FormData();
     fd.append('file', file);
-    if (logoFile) fd.append('logo', logoFile);
+    if (logoFile) {
+      fd.append('logo', logoFile);
+    } else if (cfg.logoBase64) {
+      fd.append('logoBase64', cfg.logoBase64);
+    }
     fd.append('watermarkType', cfg.watermarkType);
     fd.append('watermarkText', cfg.watermarkText);
     fd.append('position', cfg.position);
@@ -79,6 +144,7 @@ export const api = {
     fd.append('fontSize', String(cfg.fontSize));
     fd.append('rotation', String(cfg.rotation));
     fd.append('color', cfg.color);
+    if (cfg.logoScale) fd.append('logoScale', String(cfg.logoScale));
     if (cfg.targetWidth) fd.append('targetWidth', String(cfg.targetWidth));
     if (cfg.targetHeight) fd.append('targetHeight', String(cfg.targetHeight));
     fd.append('fitMode', cfg.fitMode);
@@ -98,7 +164,11 @@ export const api = {
   processBatch: async (files: File[], cfg: StudioConfig, logoFile?: File | null) => {
     const fd = new FormData();
     files.forEach((f) => fd.append('files', f));
-    if (logoFile) fd.append('logo', logoFile);
+    if (logoFile) {
+      fd.append('logo', logoFile);
+    } else if (cfg.logoBase64) {
+      fd.append('logoBase64', cfg.logoBase64);
+    }
     fd.append('watermarkType', cfg.watermarkType);
     fd.append('watermarkText', cfg.watermarkText);
     fd.append('position', cfg.position);
@@ -106,6 +176,7 @@ export const api = {
     fd.append('fontSize', String(cfg.fontSize));
     fd.append('rotation', String(cfg.rotation));
     fd.append('color', cfg.color);
+    if (cfg.logoScale) fd.append('logoScale', String(cfg.logoScale));
     if (cfg.targetWidth) fd.append('targetWidth', String(cfg.targetWidth));
     if (cfg.targetHeight) fd.append('targetHeight', String(cfg.targetHeight));
     fd.append('fitMode', cfg.fitMode);
@@ -152,6 +223,8 @@ export const api = {
         outputSize: number;
         pdfBase64: string;
       }[];
+      failedItems?: FailedBatchItem[];
+      webhookDispatched?: boolean;
       zipFilename: string;
       zipSize: number;
       zipBase64: string;
@@ -170,7 +243,7 @@ export const api = {
   listWebhookLogs: () => requestJson<{ logs: WebhookLog[] }>('/webhooks/logs'),
 
   testWebhook: (targetUrl?: string) =>
-    requestJson<{ log: WebhookLog }>('/webhooks/test', {
+    requestJson<{ log: WebhookLog | null }>('/webhooks/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ targetUrl }),

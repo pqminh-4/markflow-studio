@@ -1,5 +1,6 @@
-import archiver from 'archiver';
 import { PassThrough } from 'stream';
+import { ZipArchive } from 'archiver';
+import { deduplicateFilename } from './namingService';
 
 export interface ZipEntryInput {
   filename: string;
@@ -8,7 +9,7 @@ export interface ZipEntryInput {
 
 export async function createZipBuffer(entries: ZipEntryInput[]): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const archive = new ZipArchive({ zlib: { level: 6 } });
     const stream = new PassThrough();
     const chunks: Buffer[] = [];
 
@@ -21,16 +22,7 @@ export async function createZipBuffer(entries: ZipEntryInput[]): Promise<Buffer>
 
     const seen = new Map<string, number>();
     for (const entry of entries) {
-      let name = entry.filename;
-      const count = seen.get(name) || 0;
-      if (count > 0) {
-        const dotIdx = name.lastIndexOf('.');
-        name =
-          dotIdx > 0
-            ? `${name.slice(0, dotIdx)}_${count}${name.slice(dotIdx)}`
-            : `${name}_${count}`;
-      }
-      seen.set(entry.filename, count + 1);
+      const name = deduplicateFilename(entry.filename, seen);
       archive.append(entry.buffer, { name });
     }
 

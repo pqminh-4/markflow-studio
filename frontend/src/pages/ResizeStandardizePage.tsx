@@ -48,8 +48,10 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
             return (
               <button
                 key={p.name}
+                type="button"
                 onClick={() =>
                   onChangeConfig({
+                    presetId: null,
                     targetWidth: p.w,
                     targetHeight: p.h,
                     presetName: p.name,
@@ -84,7 +86,9 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
       {/* Custom dimensions + Format & Compression */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-          <h4 className="text-sm font-bold text-slate-900">Tùy chỉnh Kích thước & Chế độ Fit</h4>
+          <h4 className="text-sm font-bold text-slate-900">
+            Tùy chỉnh Kích thước & Chế độ Fit
+          </h4>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -92,10 +96,13 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
               </label>
               <input
                 type="number"
+                min={16}
+                max={8000}
                 placeholder="Auto"
                 value={config.targetWidth ?? ''}
                 onChange={(e) =>
                   onChangeConfig({
+                    presetId: null,
                     targetWidth: e.target.value ? parseInt(e.target.value, 10) : null,
                   })
                 }
@@ -108,10 +115,13 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
               </label>
               <input
                 type="number"
+                min={16}
+                max={8000}
                 placeholder="Auto"
                 value={config.targetHeight ?? ''}
                 onChange={(e) =>
                   onChangeConfig({
+                    presetId: null,
                     targetHeight: e.target.value ? parseInt(e.target.value, 10) : null,
                   })
                 }
@@ -135,6 +145,7 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
               ).map((m) => (
                 <button
                   key={m.id}
+                  type="button"
                   onClick={() => onChangeConfig({ fitMode: m.id })}
                   className={`px-3 py-2 rounded-lg border text-xs font-semibold text-left ${
                     config.fitMode === m.id
@@ -158,7 +169,9 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
               min={30}
               max={100}
               value={config.quality}
-              onChange={(e) => onChangeConfig({ quality: parseInt(e.target.value, 10) })}
+              onChange={(e) =>
+                onChangeConfig({ quality: parseInt(e.target.value, 10) })
+              }
               className="w-full accent-indigo-600"
             />
           </div>
@@ -170,6 +183,7 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
             {FORMATS.map((f) => (
               <button
                 key={f.id}
+                type="button"
                 onClick={() => onChangeConfig({ outputFormat: f.id })}
                 className={`w-full p-3.5 rounded-xl border text-left transition flex items-center justify-between ${
                   config.outputFormat === f.id
@@ -190,12 +204,14 @@ export const ResizeStandardizePage: React.FC<ResizeStandardizePageProps> = ({
 
           <div className="flex justify-end gap-2 pt-2">
             <button
+              type="button"
               onClick={() => onNavigate('presets-library')}
               className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Lưu thành Brand Preset
             </button>
             <button
+              type="button"
               onClick={() => onNavigate('batch-upload')}
               className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 inline-flex items-center gap-1"
             >

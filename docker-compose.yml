@@ -23,9 +23,9 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
-    image: ${DOCKERHUB_USER:-pqminh4}/markflow-backend:${IMAGE_TAG:-v1.0.0}
+      context: .
+      dockerfile: backend/Dockerfile
+    image: ${DOCKERHUB_USER:-pqminh4}/markflow-backend:${IMAGE_TAG:-v1.2.0}
     container_name: markflow-backend
     restart: unless-stopped
     environment:
@@ -34,8 +34,9 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-markflow}:${POSTGRES_PASSWORD:-markflow_secret_2026}@postgres:5432/${POSTGRES_DB:-markflow_db}?schema=public
       JWT_SECRET: ${JWT_SECRET:-markflow-studio-cmp186-secret-key}
       N8N_WEBHOOK_URL: http://n8n:5678/webhook/markflow-job-completed
+      WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-n8n,localhost,127.0.0.1}
       DEFAULT_API_KEY: ${DEFAULT_API_KEY:-mf_live_hutech_nhom7_2026}
-      CORS_ORIGIN: "*"
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
     ports:
       - "4000:4000"
     depends_on:
@@ -46,9 +47,9 @@ services:
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    image: ${DOCKERHUB_USER:-pqminh4}/markflow-frontend:${IMAGE_TAG:-v1.0.0}
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: ${DOCKERHUB_USER:-pqminh4}/markflow-frontend:${IMAGE_TAG:-v1.2.0}
     container_name: markflow-frontend
     restart: unless-stopped
     ports:
@@ -71,6 +72,9 @@ services:
       GENERIC_TIMEZONE: Asia/Ho_Chi_Minh
       TZ: Asia/Ho_Chi_Minh
       N8N_DIAGNOSTICS_ENABLED: "false"
+      MARKFLOW_API_URL: http://backend:4000
+      MARKFLOW_API_KEY: ${DEFAULT_API_KEY:-mf_live_hutech_nhom7_2026}
+      MARKFLOW_WEBHOOK_SECRET: ${MARKFLOW_WEBHOOK_SECRET:-mf_whsec_hutech_nhom7}
     ports:
       - "5678:5678"
     volumes:

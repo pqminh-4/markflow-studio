@@ -1,7 +1,7 @@
 ﻿param(
   [Parameter(Mandatory = $true)]
   [string]$DockerHubUser,
-  [string]$VersionTag = "v1.0.0"
+  [string]$VersionTag = "v1.2.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,17 +28,19 @@ $rootDir = Split-Path -Parent $PSScriptRoot
 Push-Location $rootDir
 
 try {
-  Write-Host "`n=== 2. Build & gắn đa Tags cho Backend Image ===" -ForegroundColor Cyan
-  docker build -t "${DockerHubUser}/markflow-backend:${VersionTag}" `
+  Write-Host "`n=== 2. Build & gắn đa Tags cho Backend Image (root workspace context) ===" -ForegroundColor Cyan
+  docker build -f ./backend/Dockerfile `
+               -t "${DockerHubUser}/markflow-backend:${VersionTag}" `
                -t "${DockerHubUser}/markflow-backend:latest" `
                -t "${DockerHubUser}/markflow-backend:prod" `
-               ./backend
+               .
 
-  Write-Host "`n=== 3. Build & gắn đa Tags cho Frontend Image ===" -ForegroundColor Cyan
-  docker build -t "${DockerHubUser}/markflow-frontend:${VersionTag}" `
+  Write-Host "`n=== 3. Build & gắn đa Tags cho Frontend Image (root workspace context) ===" -ForegroundColor Cyan
+  docker build -f ./frontend/Dockerfile `
+               -t "${DockerHubUser}/markflow-frontend:${VersionTag}" `
                -t "${DockerHubUser}/markflow-frontend:latest" `
                -t "${DockerHubUser}/markflow-frontend:prod" `
-               ./frontend
+               .
 
   Write-Host "`n=== 4. Push tất cả Tags lên Docker Hub Public ===" -ForegroundColor Cyan
   Write-Host "(Đảm bảo bạn đã đăng nhập trước bằng lệnh: docker login)" -ForegroundColor Yellow

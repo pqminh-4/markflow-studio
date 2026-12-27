@@ -1,48 +1,70 @@
-import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
+import {
+  SEED_PRESETS,
+  SEED_USERS,
+  SEED_WEBHOOK_CONFIG,
+} from '../src/config/seedData';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  const passwordHash = await bcrypt.hash('Hutech@2026', 8);
+  for (const u of SEED_USERS) {
+    await prisma.user.upsert({
+      where: { email: u.email.toLowerCase() },
+      update: {},
+      create: {
+        id: u.id,
+        email: u.email.toLowerCase(),
+        passwordHash: u.passwordHash,
+        fullName: u.fullName,
+        role: u.role,
+        apiKey: u.apiKey,
+      },
+    });
+  }
 
-  const lead = await prisma.user.upsert({
-    where: { email: 'dat.lm@hutech.edu.vn' },
-    update: {},
-    create: {
-      email: 'dat.lm@hutech.edu.vn',
-      passwordHash,
-      fullName: 'Lê Minh Đạt (Nhóm trưởng - Nhóm 7)',
-      role: 'ADMIN',
-      apiKey: process.env.DEFAULT_API_KEY || 'mf_live_hutech_nhom7_2026',
-    },
-  });
+  for (const p of SEED_PRESETS) {
+    await prisma.watermarkPreset.upsert({
+      where: { id: p.id },
+      update: {},
+      create: {
+        id: p.id,
+        userId: p.userId ?? undefined,
+        name: p.name,
+        description: p.description,
+        category: p.category,
+        watermarkType: p.watermarkType,
+        watermarkText: p.watermarkText,
+        logoBase64: p.logoBase64 ?? undefined,
+        position: p.position,
+        opacity: p.opacity,
+        fontSize: p.fontSize,
+        rotation: p.rotation,
+        color: p.color,
+        targetWidth: p.targetWidth ?? undefined,
+        targetHeight: p.targetHeight ?? undefined,
+        fitMode: p.fitMode,
+        outputFormat: p.outputFormat,
+        quality: p.quality,
+        namingPattern: p.namingPattern,
+        isDefault: p.isDefault,
+      },
+    });
+  }
 
-  await prisma.watermarkPreset.upsert({
-    where: { id: 'pre_hutech_fb' },
-    update: {},
-    create: {
-      id: 'pre_hutech_fb',
-      userId: lead.id,
-      name: 'HUTECH Facebook Post (1200×630)',
-      description: 'Chuẩn hóa ảnh truyền thông Facebook kèm dấu bản quyền góc phải dưới.',
-      category: 'SOCIAL',
-      watermarkType: 'TEXT',
-      watermarkText: '© HUTECH IT • Nhóm 7',
-      position: 'bottom-right',
-      opacity: 0.65,
-      fontSize: 30,
-      rotation: 0,
-      color: '#FFFFFF',
-      targetWidth: 1200,
-      targetHeight: 630,
-      fitMode: 'cover',
-      outputFormat: 'webp',
-      quality: 84,
-      namingPattern: '{prefix}_FB_{index}_{date}',
-      isDefault: true,
-    },
-  });
+  const existingCfg = await prisma.webhookConfig.findFirst();
+  if (!existingCfg) {
+    await prisma.webhookConfig.create({
+      data: {
+        id: SEED_WEBHOOK_CONFIG.id,
+        name: SEED_WEBHOOK_CONFIG.name,
+        targetUrl: SEED_WEBHOOK_CONFIG.targetUrl,
+        secret: SEED_WEBHOOK_CONFIG.secret,
+        enabled: SEED_WEBHOOK_CONFIG.enabled,
+        events: SEED_WEBHOOK_CONFIG.events,
+      },
+    });
+  }
 
   console.log('Seeded MarkFlow Studio PostgreSQL database successfully.');
 }

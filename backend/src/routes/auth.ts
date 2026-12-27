@@ -11,14 +11,14 @@ import {
 export const authRouter = Router();
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(4),
 });
 
 const registerSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email(),
   password: z.string().min(6),
-  fullName: z.string().min(2),
+  fullName: z.string().trim().min(2).max(120),
 });
 
 authRouter.post('/login', async (req, res) => {
@@ -62,7 +62,9 @@ authRouter.post('/login', async (req, res) => {
 authRouter.post('/register', async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Vui lòng nhập đầy đủ họ tên, email và mật khẩu (≥ 6 ký tự).' });
+    res.status(400).json({
+      error: 'Vui lòng nhập đầy đủ họ tên, email và mật khẩu (≥ 6 ký tự).',
+    });
     return;
   }
 
@@ -115,8 +117,15 @@ authRouter.get('/me', requireAuth, async (req: AuthenticatedRequest, res) => {
   });
 });
 
-authRouter.post('/rotate-key', async (req: AuthenticatedRequest, res) => {
-  const targetId = req.user?.id || 'usr_nhom7_lead';
-  const apiKey = await store.rotateApiKey(targetId);
+authRouter.post('/rotate-key', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (!req.user) {
+    res.status(401).json({ error: 'Yêu cầu xác thực tài khoản.' });
+    return;
+  }
+  const apiKey = await store.rotateApiKey(req.user.id);
+  if (!apiKey) {
+    res.status(404).json({ error: 'Không tìm thấy tài khoản để đổi khóa.' });
+    return;
+  }
   res.json({ apiKey });
 });

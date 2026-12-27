@@ -1,4 +1,8 @@
+import fs from 'fs';
+import path from 'path';
+import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { brandTokens } from '../config/brandTokens';
 import type { PdfProcessOptions } from '../types';
 
 export interface ProcessedPdfResult {
@@ -7,10 +11,49 @@ export interface ProcessedPdfResult {
   watermarkedPages: number;
   originalSize: number;
   outputSize: number;
+  unicodeFontEmbedded: boolean;
+}
+
+export class InvalidPageRangeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidPageRangeError';
+  }
+}
+
+let cachedFonts: { regular: Uint8Array; bold: Uint8Array } | null | undefined;
+
+function loadUnicodeFonts(): { regular: Uint8Array; bold: Uint8Array } | null {
+  if (cachedFonts !== undefined) return cachedFonts;
+
+  const dirCandidates = [
+    path.resolve(__dirname, '../../assets/fonts'),
+    path.resolve(process.cwd(), 'backend/assets/fonts'),
+    path.resolve(process.cwd(), 'assets/fonts'),
+  ];
+
+  for (const dir of dirCandidates) {
+    const regPath = path.join(dir, 'NotoSans-Regular.ttf');
+    const boldPath = path.join(dir, 'NotoSans-Bold.ttf');
+    try {
+      if (fs.existsSync(regPath) && fs.existsSync(boldPath)) {
+        cachedFonts = {
+          regular: new Uint8Array(fs.readFileSync(regPath)),
+          bold: new Uint8Array(fs.readFileSync(boldPath)),
+        };
+        return cachedFonts;
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+
+  cachedFonts = null;
+  return null;
 }
 
 function toWinAnsiSafe(text: string): string {
-  return text
+  const cleaned = text
     .replace(/©/g, '(c)')
     .replace(/•/g, '-')
     .replace(/đ/g, 'd')
@@ -19,6 +62,7 @@ function toWinAnsiSafe(text: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\x20-\x7E]/g, ' ')
     .trim();
+  return cleaned || 'MARKFLOW STUDIO';
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -43,34 +87,76 @@ export function parsePageIndices(rangeSpec: string, totalPages: number): Set<num
   const spec = (rangeSpec || 'all').trim().toLowerCase();
   const result = new Set<number>();
 
+  if (totalPages <= 0) {
+    throw new InvalidPageRangeError('Tài liệu PDF không có trang nào để xử lý.');
+  }
+
   if (spec === 'all' || spec === '') {
     for (let i = 0; i < totalPages; i++) result.add(i);
     return result;
   }
   if (spec === 'first') {
-    if (totalPages > 0) result.add(0);
+    result.add(0);
     return result;
   }
   if (spec === 'last') {
-    if (totalPages > 0) result.add(totalPages - 1);
+    result.add(totalPages - 1);
     return result;
   }
 
-  for (const token of spec.split(',')) {
-    const part = token.trim();
+  const tokens = spec
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  if (tokens.length === 0) {
+    throw new InvalidPageRangeError(
+      'Phạm vi trang không hợp lệ. Hãy dùng "all", "first", "last" hoặc dạng "1-3,5".'
+    );
+  }
+
+  for (const part of tokens) {
     if (part.includes('-')) {
-      const [startStr, endStr] = part.split('-');
-      const start = Math.max(1, parseInt(startStr, 10) || 1);
-      const end = Math.min(totalPages, parseInt(endStr, 10) || totalPages);
-      for (let p = start; p <= end; p++) result.add(p - 1);
+      const match = /^(\d+)-(\d+)$/.exec(part);
+      if (!match) {
+        throw new InvalidPageRangeError(
+          `Định dạng phạm vi trang "${part}" không hợp lệ (ví dụ đúng: 1-3).`
+        );
+      }
+      const start = parseInt(match[1], 10);
+      const end = parseInt(match[2], 10);
+      if (start < 1 || end < start) {
+        throw new InvalidPageRangeError(
+          `Phạm vi trang "${part}" không hợp lệ (trang đầu phải ≥ 1 và ≤ trang cuối).`
+        );
+      }
+      if (start > totalPages) {
+        throw new InvalidPageRangeError(
+          `Phạm vi trang "${part}" vượt quá tổng số ${totalPages} trang của tài liệu.`
+        );
+      }
+      const clampedEnd = Math.min(end, totalPages);
+      for (let p = start; p <= clampedEnd; p++) result.add(p - 1);
     } else {
+      if (!/^\d+$/.test(part)) {
+        throw new InvalidPageRangeError(
+          `Giá trị trang "${part}" không hợp lệ. Chỉ chấp nhận số trang hoặc "all"/"first"/"last".`
+        );
+      }
       const p = parseInt(part, 10);
-      if (p >= 1 && p <= totalPages) result.add(p - 1);
+      if (p < 1 || p > totalPages) {
+        throw new InvalidPageRangeError(
+          `Trang ${p} nằm ngoài phạm vi tài liệu (1–${totalPages}).`
+        );
+      }
+      result.add(p - 1);
     }
   }
 
   if (result.size === 0) {
-    for (let i = 0; i < totalPages; i++) result.add(i);
+    throw new InvalidPageRangeError(
+      `Không có trang nào khớp với phạm vi "${rangeSpec}".`
+    );
   }
   return result;
 }
@@ -81,18 +167,47 @@ export async function processPdfBuffer(
 ): Promise<ProcessedPdfResult> {
   const originalSize = inputBuffer.length;
   const pdfDoc = await PDFDocument.load(inputBuffer, { ignoreEncryption: true });
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  const unicodeFonts = loadUnicodeFonts();
+  let unicodeFontEmbedded = false;
+  let fontBold;
+  let fontRegular;
+
+  if (unicodeFonts) {
+    pdfDoc.registerFontkit(fontkit);
+    fontBold = await pdfDoc.embedFont(unicodeFonts.bold, { subset: true });
+    fontRegular = await pdfDoc.embedFont(unicodeFonts.regular, { subset: true });
+    unicodeFontEmbedded = true;
+  } else {
+    fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  }
 
   const pages = pdfDoc.getPages();
   const targetIndices = parsePageIndices(options.pageRange, pages.length);
 
-  const safeText = toWinAnsiSafe(options.watermarkText || 'CONFIDENTIAL - HUTECH NHOM 7');
-  const safeFooter = toWinAnsiSafe(options.footerBrand || 'MarkFlow Studio - HUTECH CMP186');
-  const { r, g, b } = hexToRgb(options.color || '#4F46E5');
-  const opacity = Math.min(1, Math.max(0.08, options.opacity ?? 0.25));
-  const fontSize = Math.min(84, Math.max(16, options.fontSize || 40));
-  const rotation = Number.isFinite(options.rotation) ? options.rotation : 38;
+  const rawWatermark =
+    (options.watermarkText || `CONFIDENTIAL • ${brandTokens.brand}`).trim() ||
+    'CONFIDENTIAL';
+  const rawFooter = (options.footerBrand || brandTokens.pdfFooter).trim() || brandTokens.pdfFooter;
+
+  const drawWatermarkText = unicodeFontEmbedded
+    ? rawWatermark
+    : toWinAnsiSafe(rawWatermark);
+  const drawFooterText = unicodeFontEmbedded
+    ? rawFooter
+    : toWinAnsiSafe(rawFooter);
+
+  const { r, g, b } = hexToRgb(options.color || brandTokens.primaryColor);
+  const opacity = Number.isFinite(options.opacity)
+    ? Math.min(1, Math.max(0.08, options.opacity))
+    : 0.25;
+  const fontSize = Number.isFinite(options.fontSize)
+    ? Math.min(84, Math.max(16, options.fontSize))
+    : 40;
+  const rotation = Number.isFinite(options.rotation)
+    ? Math.min(180, Math.max(-180, options.rotation))
+    : 38;
 
   let watermarkedPages = 0;
 
@@ -100,11 +215,13 @@ export async function processPdfBuffer(
     const { width, height } = page.getSize();
 
     if (targetIndices.has(idx)) {
-      const textWidth = fontBold.widthOfTextAtSize(safeText, fontSize);
-      const centerX = width / 2 - (textWidth / 2) * Math.cos((rotation * Math.PI) / 180);
-      const centerY = height / 2 - (textWidth / 2) * Math.sin((rotation * Math.PI) / 180);
+      const textWidth = fontBold.widthOfTextAtSize(drawWatermarkText, fontSize);
+      const centerX =
+        width / 2 - (textWidth / 2) * Math.cos((rotation * Math.PI) / 180);
+      const centerY =
+        height / 2 - (textWidth / 2) * Math.sin((rotation * Math.PI) / 180);
 
-      page.drawText(safeText, {
+      page.drawText(drawWatermarkText, {
         x: Math.max(24, Math.min(width - 40, centerX)),
         y: Math.max(40, Math.min(height - 40, centerY)),
         size: fontSize,
@@ -117,11 +234,13 @@ export async function processPdfBuffer(
     }
 
     if (options.includeFooter) {
-      const footerLeft = `${safeFooter}`;
-      const footerRight = `Page ${idx + 1} / ${pages.length}`;
-      const rightWidth = fontRegular.widthOfTextAtSize(footerRight, 9);
+      const footerRight = `Trang ${idx + 1} / ${pages.length}`;
+      const rightLabel = unicodeFontEmbedded
+        ? footerRight
+        : `Page ${idx + 1} / ${pages.length}`;
+      const rightWidth = fontRegular.widthOfTextAtSize(rightLabel, 9);
 
-      page.drawText(footerLeft, {
+      page.drawText(drawFooterText, {
         x: 32,
         y: 18,
         size: 9,
@@ -130,7 +249,7 @@ export async function processPdfBuffer(
         opacity: 0.85,
       });
 
-      page.drawText(footerRight, {
+      page.drawText(rightLabel, {
         x: Math.max(32, width - rightWidth - 32),
         y: 18,
         size: 9,
@@ -150,5 +269,6 @@ export async function processPdfBuffer(
     watermarkedPages,
     originalSize,
     outputSize: outputBuffer.length,
+    unicodeFontEmbedded,
   };
 }

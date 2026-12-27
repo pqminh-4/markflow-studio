@@ -53,10 +53,10 @@ cd backend && npm install && npm run dev
 cd frontend && npm install && npm run dev
 ```
 
-### Chạy Kiểm Thử Tự Động (Unit & Integration Tests)
+### Chạy Kiểm Thử Tự Động (Lint, Typecheck & Tests)
 ```powershell
-npm --prefix backend test
-npm --prefix frontend test
+npm install
+npm run lint
+npm run typecheck
+npm test
 ```
-
-<!-- preset-validation-verified -->

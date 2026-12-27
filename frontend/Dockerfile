@@ -1,19 +1,24 @@
-# Stage 1: Build React + Vite TypeScript bundle
-FROM node:20-alpine AS builder
+# Stage 1: Build React + Vite TypeScript bundle using npm workspaces (glibc for Rolldown/Vite 8)
+FROM node:22-slim AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm ci --no-audit --no-fund
+COPY package.json package-lock.json ./
+COPY frontend/package.json ./frontend/package.json
+COPY backend/package.json ./backend/package.json
 
-COPY . .
-RUN npm run build
+RUN npm ci --workspace=markflow-frontend --include-workspace-root=false --no-audit --no-fund
+
+COPY shared-brand-kit/brand-tokens.json ./shared-brand-kit/brand-tokens.json
+COPY frontend ./frontend
+
+RUN npm --workspace=markflow-frontend run build
 
 # Stage 2: Serve static SPA + Reverse Proxy /api via lightweight Nginx
 FROM nginx:1.27-alpine AS runner
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/frontend/dist /usr/share/nginx/html
 
 EXPOSE 80
 

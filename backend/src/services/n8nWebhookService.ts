@@ -1,4 +1,5 @@
 import { store } from '../config/store';
+import { validateWebhookUrl } from '../utils/urlSecurity';
 import type { WebhookLogRecord } from '../types';
 
 export interface WebhookDispatchPayload {
@@ -6,6 +7,24 @@ export interface WebhookDispatchPayload {
   timestamp: string;
   source: string;
   data: Record<string, unknown>;
+}
+
+function isEventSubscribed(eventsCsv: string, event: string): boolean {
+  if (event === 'webhook.test') return true;
+  const subscribed = (eventsCsv || '')
+    .split(',')
+    .map((e) => e.trim())
+    .filter(Boolean);
+  return subscribed.includes(event);
+}
+
+export async function isWebhookEligible(event: string): Promise<boolean> {
+  const config = await store.getWebhookConfig();
+  const targetUrl = (config.targetUrl || '').trim();
+  if (!targetUrl || !config.enabled) return false;
+  if (!isEventSubscribed(config.events, event)) return false;
+  const check = await validateWebhookUrl(targetUrl);
+  return check.valid;
 }
 
 export async function dispatchN8nWebhook(
@@ -16,8 +35,26 @@ export async function dispatchN8nWebhook(
   const config = await store.getWebhookConfig();
   const targetUrl = (overrideUrl || config.targetUrl || '').trim();
 
-  if (!targetUrl || (!overrideUrl && !config.enabled)) {
+  if (!targetUrl) {
     return null;
+  }
+
+  if (!overrideUrl && (!config.enabled || !isEventSubscribed(config.events, event))) {
+    return null;
+  }
+
+  const urlCheck = await validateWebhookUrl(targetUrl, { checkDns: true });
+  if (!urlCheck.valid) {
+    return store.addWebhookLog({
+      configId: config.id,
+      event,
+      targetUrl,
+      statusCode: 400,
+      success: false,
+      durationMs: 0,
+      payloadJson: JSON.stringify({ event, data }),
+      responseBody: urlCheck.reason || 'Webhook URL bị chặn bởi cơ chế bảo mật SSRF.',
+    });
   }
 
   const payload: WebhookDispatchPayload = {
@@ -28,9 +65,9 @@ export async function dispatchN8nWebhook(
   };
 
   const startedAt = Date.now();
-  let statusCode = 0;
-  let success = false;
-  let responseBody = '';
+  let statusCode: number;
+  let success: boolean;
+  let responseBody: string;
 
   try {
     const controller = new AbortController();

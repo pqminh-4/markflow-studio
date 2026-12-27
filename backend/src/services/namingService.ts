@@ -10,14 +10,16 @@ export interface NamingContext {
 }
 
 export function slugify(input: string): string {
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_|_$/g, '') || 'Asset';
+  return (
+    input
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '') || 'Asset'
+  );
 }
 
 export function formatOutputFilename(
@@ -44,4 +46,18 @@ export function formatOutputFilename(
   const cleanBase = slugify(rendered);
   const cleanExt = ctx.ext.replace(/^\./, '').toLowerCase();
   return `${cleanBase}.${cleanExt}`;
+}
+
+export function deduplicateFilename(
+  filename: string,
+  seen: Map<string, number>
+): string {
+  const count = seen.get(filename) || 0;
+  seen.set(filename, count + 1);
+  if (count === 0) return filename;
+
+  const dotIdx = filename.lastIndexOf('.');
+  return dotIdx > 0
+    ? `${filename.slice(0, dotIdx)}_${count}${filename.slice(dotIdx)}`
+    : `${filename}_${count}`;
 }

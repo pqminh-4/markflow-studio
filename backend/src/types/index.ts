@@ -14,7 +14,7 @@ export type WatermarkPosition =
 export type OutputFormat = 'webp' | 'jpeg' | 'png' | 'avif';
 export type FitMode = 'cover' | 'contain' | 'inside' | 'fill';
 export type JobType = 'IMAGE_BATCH' | 'PDF_BATCH' | 'N8N_AUTO';
-export type JobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+export type JobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
 
 export interface UserRecord {
   id: string;
@@ -60,7 +60,6 @@ export interface MediaItemRecord {
   outputSize: number;
   dimensions: string;
   status: string;
-  previewBase64?: string;
 }
 
 export interface BatchJobRecord {
@@ -91,6 +90,18 @@ export interface WebhookConfigRecord {
   updatedAt: string;
 }
 
+export interface WebhookConfigPublic {
+  id: string;
+  name: string;
+  targetUrl: string;
+  secret: string;
+  hasSecret: boolean;
+  secretHint: string;
+  enabled: boolean;
+  events: string;
+  updatedAt: string;
+}
+
 export interface WebhookLogRecord {
   id: string;
   configId?: string | null;
@@ -108,6 +119,7 @@ export interface ImageProcessOptions {
   watermarkType: WatermarkType;
   watermarkText: string;
   logoBuffer?: Buffer;
+  logoScale?: number;
   position: WatermarkPosition;
   opacity: number;
   fontSize: number;
@@ -126,7 +138,7 @@ export interface PdfProcessOptions {
   fontSize: number;
   rotation: number;
   color: string;
-  pageRange: string; // "all" | "first" | "1-3,5"
+  pageRange: string; // "all" | "first" | "last" | "1-3,5"
   includeFooter: boolean;
   footerBrand: string;
 }

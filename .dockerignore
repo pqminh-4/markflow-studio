@@ -1,8 +1,15 @@
 node_modules
+**/node_modules
 dist
+**/dist
+build
+coverage
 .git
 .env
+.env.local
+.vercel
 *.log
+*.zip
 docs
 scripts
 .github

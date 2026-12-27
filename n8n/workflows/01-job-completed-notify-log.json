@@ -13,17 +13,17 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "webhookId": "markflow-job-completed-wh01",
-      "position": [240, 300]
+      "position": [220, 300]
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst data = body.data || {};\nconst saved = Number(data.savedPercent || 0);\nconst totalFiles = Number(data.totalFiles || 0);\nconst presetName = data.presetName || 'Custom Studio';\nconst jobId = data.jobId || 'unknown';\nconst level = saved >= 30 ? 'HIGH_OPTIMIZATION' : 'STANDARD';\nreturn [{ json: {\n  event: body.event || 'job.completed',\n  jobId,\n  presetName,\n  totalFiles,\n  savedPercent: saved,\n  optimizationLevel: level,\n  summaryText: `[MarkFlow Studio] Hoàn tất ${jobId}: ${totalFiles} tệp (${presetName}) — Tiết kiệm ${saved}% dung lượng!`,\n  processedAt: body.timestamp || new Date().toISOString()\n}}];"
+        "jsCode": "const headers = $input.first().json.headers || {};\nconst expectedSecret = $env.MARKFLOW_WEBHOOK_SECRET || '';\nconst incomingSecret = headers['x-markflow-secret'] || headers['X-MarkFlow-Secret'] || '';\nif (expectedSecret && incomingSecret !== expectedSecret) {\n  throw new Error('Unauthorized MarkFlow webhook secret');\n}\nconst body = $input.first().json.body || $input.first().json;\nconst data = body.data || {};\nconst saved = Number(data.savedPercent || 0);\nconst totalFiles = Number(data.totalFiles || 0);\nconst presetName = data.presetName || 'Custom Studio';\nconst jobId = data.jobId || data.sampleJobId || 'unknown';\nconst level = saved >= 30 ? 'HIGH_OPTIMIZATION' : 'STANDARD';\nreturn [{ json: {\n  event: body.event || 'job.completed',\n  jobId,\n  presetName,\n  totalFiles,\n  savedPercent: saved,\n  optimizationLevel: level,\n  summaryText: `[MarkFlow Studio] Hoàn tất ${jobId}: ${totalFiles} tệp (${presetName}) — Tiết kiệm ${saved}% dung lượng!`,\n  sheetRow: {\n    timestamp: body.timestamp || new Date().toISOString(),\n    event: body.event || 'job.completed',\n    jobId,\n    presetName,\n    totalFiles,\n    savedPercent: saved,\n    level\n  }\n}}];"
       },
       "id": "node-normalize",
-      "name": "Normalize Job Payload",
+      "name": "Verify Secret & Normalize Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [500, 300]
+      "position": [470, 300]
     },
     {
       "parameters": {
@@ -43,45 +43,71 @@
       "name": "Tiết kiệm >= 30%?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [740, 300]
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: {\n  ...item,\n  channel: 'telegram-or-discord-ready',\n  notificationMessage: `🚀 ${item.summaryText} (Tối ưu cao)`\n}}];"
+      },
+      "id": "node-format-high",
+      "name": "Format High-Savings Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: {\n  ...item,\n  channel: 'sheet-log-ready',\n  notificationMessage: `ℹ️ ${item.summaryText}`\n}}];"
+      },
+      "id": "node-format-std",
+      "name": "Format Standard Log Entry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 400]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ status: 'logged_high_savings', jobId: $json.jobId, message: $json.summaryText }) }}",
+        "responseBody": "={{ JSON.stringify({ status: 'logged_high_savings', jobId: $json.jobId, message: $json.notificationMessage, sheetRow: $json.sheetRow }) }}",
         "options": { "responseCode": 200 }
       },
       "id": "node-respond-high",
       "name": "Respond High Savings OK",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1000, 200]
+      "position": [1210, 200]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ status: 'logged_standard', jobId: $json.jobId, message: $json.summaryText }) }}",
+        "responseBody": "={{ JSON.stringify({ status: 'logged_standard', jobId: $json.jobId, message: $json.notificationMessage, sheetRow: $json.sheetRow }) }}",
         "options": { "responseCode": 200 }
       },
       "id": "node-respond-std",
       "name": "Respond Standard OK",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1000, 400]
+      "position": [1210, 400]
     }
   ],
   "connections": {
     "MarkFlow Webhook Trigger": {
-      "main": [[{ "node": "Normalize Job Payload", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Verify Secret & Normalize Payload", "type": "main", "index": 0 }]]
     },
-    "Normalize Job Payload": {
+    "Verify Secret & Normalize Payload": {
       "main": [[{ "node": "Tiết kiệm >= 30%?", "type": "main", "index": 0 }]]
     },
     "Tiết kiệm >= 30%?": {
       "main": [
-        [{ "node": "Respond High Savings OK", "type": "main", "index": 0 }],
-        [{ "node": "Respond Standard OK", "type": "main", "index": 0 }]
+        [{ "node": "Format High-Savings Alert", "type": "main", "index": 0 }],
+        [{ "node": "Format Standard Log Entry", "type": "main", "index": 0 }]
       ]
+    },
+    "Format High-Savings Alert": {
+      "main": [[{ "node": "Respond High Savings OK", "type": "main", "index": 0 }]]
+    },
+    "Format Standard Log Entry": {
+      "main": [[{ "node": "Respond Standard OK", "type": "main", "index": 0 }]]
     }
   },
   "active": false,

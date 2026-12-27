@@ -18,16 +18,19 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://backend:4000/api/n8n/auto-process",
+        "url": "={{ ($env.MARKFLOW_API_URL || 'http://backend:4000') + '/api/n8n/auto-process' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-api-key", "value": "mf_live_hutech_nhom7_2026" }
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.MARKFLOW_API_KEY || 'mf_live_hutech_nhom7_2026' }}"
+            }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ filename: $json.body.filename || 'auto_media.png', imageBase64: $json.body.imageBase64, watermarkText: $json.body.watermarkText || '© HUTECH Auto-n8n', outputFormat: 'webp' }) }}",
+        "jsonBody": "={{ JSON.stringify({ filename: $json.body.filename || 'auto_media.png', imageBase64: $json.body.imageBase64, presetId: $json.body.presetId, watermarkText: $json.body.watermarkText, outputFormat: $json.body.outputFormat || 'webp' }) }}",
         "options": {}
       },
       "id": "node-call-markflow",

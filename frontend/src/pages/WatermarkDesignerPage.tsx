@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Type, Image as ImageIcon, Grid3X3, ArrowRight } from 'lucide-react';
+import { Type, Image as ImageIcon, Grid3X3, ArrowRight, X } from 'lucide-react';
+import { brandTokens } from '../config/brandTokens';
 import type {
   ScreenId,
   StudioConfig,
@@ -28,6 +29,30 @@ const POSITIONS: { id: WatermarkPosition; label: string }[] = [
   { id: 'bottom-right', label: '↘' },
 ];
 
+function computeBoxAnchor(
+  position: WatermarkPosition,
+  W: number,
+  H: number,
+  boxW: number,
+  boxH: number,
+  pad: number
+): { cx: number; cy: number } {
+  const [vPos, hPos] =
+    position === 'center' || position === 'tiled'
+      ? ['center', 'center']
+      : position.split('-');
+
+  let left = W - boxW - pad;
+  if (hPos === 'left') left = pad;
+  else if (hPos === 'center') left = (W - boxW) / 2;
+
+  let top = H - boxH - pad;
+  if (vPos === 'top') top = pad;
+  else if (vPos === 'center') top = (H - boxH) / 2;
+
+  return { cx: left + boxW / 2, cy: top + boxH / 2 };
+}
+
 export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
   config,
   onChangeConfig,
@@ -37,6 +62,7 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
   onNavigate,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -44,12 +70,15 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    let cancelled = false;
+    let logoObjectUrl: string | null = null;
+
     const W = 720;
     const H = 420;
     canvas.width = W;
     canvas.height = H;
 
-    const drawWatermark = () => {
+    const drawTextOverlay = () => {
       ctx.save();
       ctx.globalAlpha = config.opacity;
       ctx.fillStyle = config.color;
@@ -71,8 +100,8 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
       } else {
         const text =
           config.watermarkType === 'LOGO'
-            ? `[LOGO: ${logoFile?.name || 'Brand.png'}]`
-            : config.watermarkText || '© HUTECH IT • Nhóm 7';
+            ? '[Chưa chọn tệp Logo PNG]'
+            : config.watermarkText || brandTokens.defaultWatermark;
         const pad = 28;
         const [vPos, hPos] =
           config.position === 'center' ? ['center', 'center'] : config.position.split('-');
@@ -106,26 +135,83 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
       ctx.restore();
     };
 
-    if (sampleFile) {
-      const img = new Image();
-      img.onload = () => {
-        ctx.clearRect(0, 0, W, H);
-        ctx.drawImage(img, 0, 0, W, H);
+    const drawLogoImage = (logoImg: HTMLImageElement) => {
+      const scale = config.logoScale ?? 0.2;
+      const maxW = Math.max(40, Math.round(W * scale));
+      const maxH = Math.round(H * 0.45);
+      const ratio = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight, 1);
+      const drawW = Math.max(24, Math.round(logoImg.naturalWidth * ratio));
+      const drawH = Math.max(24, Math.round(logoImg.naturalHeight * ratio));
+      const pad = 24;
+      const { cx, cy } = computeBoxAnchor(config.position, W, H, drawW, drawH, pad);
+
+      ctx.save();
+      ctx.globalAlpha = config.opacity;
+      ctx.translate(cx, cy);
+      ctx.rotate((config.rotation * Math.PI) / 180);
+      ctx.drawImage(logoImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+    };
+
+    const drawWatermark = () => {
+      if (config.watermarkType === 'LOGO') {
+        let logoSrc: string | null = null;
+        if (logoFile) {
+          logoObjectUrl = URL.createObjectURL(logoFile);
+          logoSrc = logoObjectUrl;
+        } else if (config.logoBase64) {
+          logoSrc = config.logoBase64.startsWith('data:')
+            ? config.logoBase64
+            : `data:image/png;base64,${config.logoBase64}`;
+        }
+
+        if (logoSrc) {
+          const logoImg = new Image();
+          logoImg.onload = () => {
+            if (!cancelled) drawLogoImage(logoImg);
+          };
+          logoImg.onerror = () => {
+            if (!cancelled) drawTextOverlay();
+          };
+          logoImg.src = logoSrc;
+          return;
+        }
+      }
+      drawTextOverlay();
+    };
+
+    const renderBaseAndOverlay = () => {
+      if (sampleFile) {
+        const img = new Image();
+        img.onload = () => {
+          if (cancelled) return;
+          ctx.clearRect(0, 0, W, H);
+          ctx.drawImage(img, 0, 0, W, H);
+          drawWatermark();
+        };
+        img.src = sampleFile.previewUrl;
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#312E81');
+        grad.addColorStop(1, '#4F46E5');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.font = '700 26px Inter, sans-serif';
+        ctx.fillText('LIVE CANVAS PREVIEW (720×420)', 140, 210);
         drawWatermark();
-      };
-      img.src = sampleFile.previewUrl;
-    } else {
-      const grad = ctx.createLinearGradient(0, 0, W, H);
-      grad.addColorStop(0, '#312E81');
-      grad.addColorStop(1, '#4F46E5');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.font = '700 26px Inter, sans-serif';
-      ctx.fillText('LIVE CANVAS PREVIEW (720×420)', 140, 210);
-      drawWatermark();
-    }
+      }
+    };
+
+    renderBaseAndOverlay();
+
+    return () => {
+      cancelled = true;
+      if (logoObjectUrl) URL.revokeObjectURL(logoObjectUrl);
+    };
   }, [config, sampleFile, logoFile]);
+
+  const hasSavedLogo = Boolean(logoFile || config.logoBase64);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -133,9 +219,11 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
       <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Xem trước trực tiếp (HTML5 Canvas)</h3>
+            <h3 className="text-sm font-bold text-slate-900">
+              Xem trước trực tiếp (HTML5 Canvas)
+            </h3>
             <p className="text-xs text-slate-500">
-              Mọi thay đổi về vị trí, độ mờ, góc xoay hiển thị tức thời trước khi chạy batch.
+              Hiển thị tức thời chữ bản quyền, lặp chéo và ảnh Logo PNG thật trước khi chạy batch.
             </p>
           </div>
           <span className="font-mono text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-700 font-semibold">
@@ -150,14 +238,16 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
           />
         </div>
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button
+            type="button"
             onClick={() => onNavigate('before-after')}
             className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Kiểm tra Before–After bằng Backend
           </button>
           <button
+            type="button"
             onClick={() => onNavigate('batch-upload')}
             className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 inline-flex items-center gap-1"
           >
@@ -182,10 +272,16 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
             return (
               <button
                 key={m.id}
+                type="button"
                 onClick={() =>
                   onChangeConfig({
                     watermarkType: m.id,
-                    position: m.id === 'TILED' ? 'tiled' : 'bottom-right',
+                    position:
+                      m.id === 'TILED'
+                        ? 'tiled'
+                        : config.position === 'tiled'
+                          ? 'bottom-right'
+                          : config.position,
                   })
                 }
                 className={`py-2.5 px-2 rounded-xl border text-xs font-semibold flex flex-col items-center gap-1 transition ${
@@ -202,16 +298,53 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
         </div>
 
         {config.watermarkType === 'LOGO' ? (
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Tải tệp Logo PNG trong suốt
+          <div className="space-y-2.5">
+            <label className="block text-xs font-semibold text-slate-700">
+              Tải tệp Logo PNG/WebP trong suốt
             </label>
             <input
+              ref={logoInputRef}
               type="file"
               accept="image/png,image/webp"
-              onChange={(e) => onChangeLogo(e.target.files?.[0] || null)}
+              onChange={(e) => {
+                onChangeLogo(e.target.files?.[0] || null);
+                e.target.value = '';
+              }}
               className="w-full text-xs border border-slate-300 rounded-lg p-2"
             />
+            {hasSavedLogo && (
+              <div className="flex items-center justify-between text-xs bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-1.5 text-indigo-800">
+                <span className="truncate font-medium">
+                  {logoFile ? logoFile.name : 'Logo đã nạp từ Brand Preset'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeLogo(null)}
+                  className="text-rose-600 hover:text-rose-700 inline-flex items-center gap-0.5 ml-2 shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" /> Gỡ
+                </button>
+              </div>
+            )}
+            <div>
+              <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                <span>Tỉ lệ chiều rộng Logo (% khung ảnh)</span>
+                <span className="font-mono">
+                  {Math.round((config.logoScale ?? 0.2) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.08}
+                max={0.5}
+                step={0.02}
+                value={config.logoScale ?? 0.2}
+                onChange={(e) =>
+                  onChangeConfig({ logoScale: parseFloat(e.target.value) })
+                }
+                className="w-full accent-indigo-600"
+              />
+            </div>
           </div>
         ) : (
           <div>
@@ -237,6 +370,7 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
               {POSITIONS.map((p) => (
                 <button
                   key={p.id}
+                  type="button"
                   onClick={() => onChangeConfig({ position: p.id })}
                   className={`h-9 rounded-lg border text-sm font-bold transition ${
                     config.position === p.id
@@ -269,20 +403,24 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
             />
           </div>
 
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-              <span>Cỡ chữ (px)</span>
-              <span className="font-mono">{config.fontSize}px</span>
+          {config.watermarkType !== 'LOGO' && (
+            <div>
+              <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
+                <span>Cỡ chữ (px)</span>
+                <span className="font-mono">{config.fontSize}px</span>
+              </div>
+              <input
+                type="range"
+                min={16}
+                max={72}
+                value={config.fontSize}
+                onChange={(e) =>
+                  onChangeConfig({ fontSize: parseInt(e.target.value, 10) })
+                }
+                className="w-full accent-indigo-600"
+              />
             </div>
-            <input
-              type="range"
-              min={16}
-              max={72}
-              value={config.fontSize}
-              onChange={(e) => onChangeConfig({ fontSize: parseInt(e.target.value, 10) })}
-              className="w-full accent-indigo-600"
-            />
-          </div>
+          )}
 
           <div>
             <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
@@ -294,23 +432,29 @@ export const WatermarkDesignerPage: React.FC<WatermarkDesignerPageProps> = ({
               min={-60}
               max={60}
               value={config.rotation}
-              onChange={(e) => onChangeConfig({ rotation: parseInt(e.target.value, 10) })}
+              onChange={(e) =>
+                onChangeConfig({ rotation: parseInt(e.target.value, 10) })
+              }
               className="w-full accent-indigo-600"
             />
           </div>
 
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-700">Màu chữ Watermark</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={config.color}
-                onChange={(e) => onChangeConfig({ color: e.target.value })}
-                className="w-8 h-8 rounded border border-slate-300 cursor-pointer"
-              />
-              <span className="font-mono text-xs text-slate-600">{config.color}</span>
+          {config.watermarkType !== 'LOGO' && (
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700">
+                Màu chữ Watermark
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={config.color}
+                  onChange={(e) => onChangeConfig({ color: e.target.value })}
+                  className="w-8 h-8 rounded border border-slate-300 cursor-pointer"
+                />
+                <span className="font-mono text-xs text-slate-600">{config.color}</span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

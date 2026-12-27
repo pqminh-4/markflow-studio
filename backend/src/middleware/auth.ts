@@ -43,7 +43,9 @@ export function requireAuth(
 ): void {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Thiếu Bearer Token xác thực.' });
+    res
+      .status(401)
+      .json({ error: 'Vui lòng đăng nhập (Bearer Token) để thực hiện thao tác này.' });
     return;
   }
   try {
@@ -51,7 +53,7 @@ export function requireAuth(
     req.user = decoded;
     next();
   } catch {
-    res.status(401).json({ error: 'Token không hợp lệ hoặc đã hết hạn.' });
+    res.status(401).json({ error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
   }
 }
 
@@ -60,7 +62,8 @@ export async function requireApiKey(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const key = (req.headers['x-api-key'] as string) || (req.query.apiKey as string);
+  const rawKey = req.headers['x-api-key'];
+  const key = Array.isArray(rawKey) ? rawKey[0] : rawKey;
   if (!key) {
     res.status(401).json({ error: 'Thiếu header x-api-key cho tích hợp n8n.' });
     return;

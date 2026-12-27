@@ -1,6 +1,16 @@
 import React, { useRef, useState } from 'react';
-import { FileText, Sparkles, Play, Download, Trash2, CheckCircle2 } from 'lucide-react';
+import {
+  FileText,
+  Sparkles,
+  Play,
+  Download,
+  Trash2,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
+import { brandTokens } from '../config/brandTokens';
 import { api } from '../services/api';
+import type { FailedBatchItem } from '../types';
 import {
   downloadBase64File,
   formatBytes,
@@ -16,21 +26,26 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [pdfFiles, setPdfFiles] = useState<File[]>([]);
-  const [watermarkText, setWatermarkText] = useState('CONFIDENTIAL • HUTECH NHOM 7');
+  const [isDragging, setIsDragging] = useState(false);
+  const [watermarkText, setWatermarkText] = useState(
+    `BẢN QUYỀN • ${brandTokens.brand}`
+  );
   const [opacity, setOpacity] = useState(0.26);
   const [fontSize, setFontSize] = useState(38);
   const [rotation, setRotation] = useState(38);
-  const [color, setColor] = useState('#4F46E5');
+  const [color, setColor] = useState(brandTokens.primaryColor);
   const [pageRange, setPageRange] = useState('all');
   const [includeFooter, setIncludeFooter] = useState(true);
-  const [footerBrand, setFooterBrand] = useState('MarkFlow Studio • HUTECH CMP186');
+  const [footerBrand, setFooterBrand] = useState(brandTokens.pdfFooter);
   const [prefix, setPrefix] = useState('DOC');
+  const [namingPattern, setNamingPattern] = useState('{prefix}_WM_{index}_{date}');
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
     zipFilename: string;
     zipBase64: string;
     zipSize: number;
+    failedItems?: FailedBatchItem[];
     items: {
       originalName: string;
       outputName: string;
@@ -45,6 +60,19 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
   const handleLoadSamplePdf = () => {
     const sample = generateSampleDemoPdf();
     setPdfFiles((prev) => [...prev, sample]);
+  };
+
+  const handleDropPdf = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const list = Array.from(e.dataTransfer.files).filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    if (list.length > 0) {
+      setPdfFiles((prev) => [...prev, ...list]);
+    } else {
+      setError('Vui lòng chỉ kéo thả tệp định dạng PDF (.pdf).');
+    }
   };
 
   const handleRunPdf = async () => {
@@ -62,7 +90,7 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
         includeFooter,
         footerBrand,
         prefix,
-        namingPattern: '{prefix}_WM_{index}_{date}',
+        namingPattern,
       });
       setResult(res);
       await onJobCreated();
@@ -78,7 +106,19 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Upload & queue */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white rounded-2xl border-2 border-dashed border-emerald-300 p-7 text-center shadow-sm">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDropPdf}
+            className={`bg-white rounded-2xl border-2 border-dashed p-7 text-center shadow-sm transition ${
+              isDragging
+                ? 'border-emerald-500 bg-emerald-50/40'
+                : 'border-emerald-300 hover:border-emerald-500'
+            }`}
+          >
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">
               <FileText className="w-6 h-6" />
             </div>
@@ -86,28 +126,33 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
               Đóng dấu bản quyền & Chân trang chuẩn hóa Tài liệu PDF hàng loạt
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              Dành cho Brochure, Đề cương, Hồ sơ báo giá, Tài liệu nội bộ bằng lõi <code>pdf-lib</code>.
+              Kéo & thả tệp PDF hoặc chọn từ máy. Hỗ trợ đầy đủ{' '}
+              <strong>Tiếng Việt có dấu (Noto Sans Unicode)</strong> qua lõi{' '}
+              <code>pdf-lib</code>.
             </p>
             <input
               ref={inputRef}
               type="file"
-              accept="application/pdf"
+              accept="application/pdf,.pdf"
               multiple
               className="hidden"
               onChange={(e) => {
-                if (e.target.files) {
+                if (e.target.files && e.target.files.length > 0) {
                   setPdfFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
                 }
+                e.target.value = '';
               }}
             />
             <div className="mt-4 flex flex-wrap justify-center gap-3">
               <button
+                type="button"
                 onClick={() => inputRef.current?.click()}
                 className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
               >
                 Chọn tệp PDF từ máy
               </button>
               <button
+                type="button"
                 onClick={handleLoadSamplePdf}
                 className="px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 inline-flex items-center gap-1.5"
               >
@@ -118,23 +163,39 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
 
           {/* Queue list */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-            <h4 className="text-sm font-bold text-slate-900 mb-3">
-              Tài liệu PDF trong hàng đợi ({pdfFiles.length})
-            </h4>
+            <div className="flex items-center justify-between mb-3">
+              <h4 className="text-sm font-bold text-slate-900">
+                Tài liệu PDF trong hàng đợi ({pdfFiles.length})
+              </h4>
+              {pdfFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPdfFiles([])}
+                  className="text-xs text-rose-600 hover:underline font-medium"
+                >
+                  Xóa toàn bộ
+                </button>
+              )}
+            </div>
             {pdfFiles.length === 0 ? (
               <p className="text-xs text-slate-400 text-center py-6">
-                Chưa có tệp PDF nào. Nhấn &ldquo;Nạp Brochure PDF mẫu&rdquo; để kiểm thử ngay.
+                Chưa có tệp PDF nào. Kéo thả tệp vào khung trên hoặc nhấn &ldquo;Nạp Brochure PDF
+                mẫu&rdquo;.
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
                 {pdfFiles.map((f, idx) => (
-                  <li key={`${f.name}-${idx}`} className="py-2.5 flex items-center justify-between text-xs">
+                  <li
+                    key={`${f.name}-${idx}`}
+                    className="py-2.5 flex items-center justify-between text-xs"
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <FileText className="w-4 h-4 text-rose-500 shrink-0" />
                       <span className="font-medium text-slate-800 truncate">{f.name}</span>
                       <span className="font-mono text-slate-400">{formatBytes(f.size)}</span>
                     </div>
                     <button
+                      type="button"
                       onClick={() => setPdfFiles((prev) => prev.filter((_, i) => i !== idx))}
                       className="text-slate-400 hover:text-rose-600"
                     >
@@ -155,12 +216,13 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
           {/* Result card */}
           {result && (
             <div className="bg-white rounded-xl border border-emerald-200 p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-emerald-700 font-bold text-sm">
                   <CheckCircle2 className="w-5 h-5" />
                   Hoàn tất đóng dấu {result.items.length} tài liệu PDF!
                 </div>
                 <button
+                  type="button"
                   onClick={() =>
                     downloadBase64File(result.zipBase64, result.zipFilename, 'application/zip')
                   }
@@ -169,9 +231,27 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
                   <Download className="w-3.5 h-3.5" /> Tải gói ZIP ({formatBytes(result.zipSize)})
                 </button>
               </div>
+
+              {result.failedItems && result.failedItems.length > 0 && (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-1">
+                  <div className="font-bold inline-flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    {result.failedItems.length} tệp PDF lỗi đã được bỏ qua:
+                  </div>
+                  {result.failedItems.map((fi, idx) => (
+                    <div key={`${fi.originalName}-${idx}`} className="font-mono">
+                      • {fi.originalName}: {fi.error}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="divide-y divide-slate-100">
-                {result.items.map((it) => (
-                  <div key={it.outputName} className="py-2 flex items-center justify-between text-xs">
+                {result.items.map((it, idx) => (
+                  <div
+                    key={`${it.outputName}-${idx}`}
+                    className="py-2 flex items-center justify-between text-xs"
+                  >
                     <div>
                       <div className="font-mono font-semibold text-slate-900">{it.outputName}</div>
                       <div className="text-slate-500">
@@ -180,6 +260,7 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
                       </div>
                     </div>
                     <button
+                      type="button"
                       onClick={() =>
                         downloadBase64File(it.pdfBase64, it.outputName, 'application/pdf')
                       }
@@ -199,7 +280,7 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
           <h4 className="text-sm font-bold text-slate-900">Cấu hình Dấu bản quyền PDF</h4>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Nội dung dấu chéo (Watermark)
+              Nội dung dấu chéo (hỗ trợ Tiếng Việt có dấu)
             </label>
             <input
               type="text"
@@ -218,7 +299,7 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
                 type="text"
                 value={pageRange}
                 onChange={(e) => setPageRange(e.target.value)}
-                placeholder="all / first / 1-2"
+                placeholder="all / first / last / 1-2"
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 font-mono"
               />
             </div>
@@ -233,6 +314,18 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 font-mono"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Mẫu tên tệp PDF xuất ra
+            </label>
+            <input
+              type="text"
+              value={namingPattern}
+              onChange={(e) => setNamingPattern(e.target.value)}
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 font-mono"
+            />
           </div>
 
           <div>
@@ -313,6 +406,7 @@ export const PdfWatermarkPage: React.FC<PdfWatermarkPageProps> = ({
           )}
 
           <button
+            type="button"
             onClick={handleRunPdf}
             disabled={pdfFiles.length === 0 || processing}
             className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 inline-flex items-center justify-center gap-2 disabled:opacity-50"

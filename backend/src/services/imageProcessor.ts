@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { brandTokens } from '../config/brandTokens';
 import type { ImageProcessOptions, WatermarkPosition } from '../types';
 
 export interface ProcessedImageResult {
@@ -10,6 +11,8 @@ export interface ProcessedImageResult {
   outputSize: number;
 }
 
+const MAX_TILED_NODES = 400;
+
 function escapeXml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -19,18 +22,29 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
+function clamp(val: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(val)) return fallback;
+  return Math.min(max, Math.max(min, val));
+}
+
+function splitPosition(position: WatermarkPosition): [string, string] {
+  if (position === 'center' || position === 'tiled') {
+    return ['center', 'center'];
+  }
+  if (position.includes('-')) {
+    const [v, h] = position.split('-');
+    return [v || 'bottom', h || 'right'];
+  }
+  return ['bottom', 'right'];
+}
+
 function computeAnchor(
   position: WatermarkPosition,
   width: number,
   height: number,
   padding: number
 ): { x: number; y: number; textAnchor: 'start' | 'middle' | 'end'; baseline: string } {
-  const [vPos, hPos] =
-    position === 'center'
-      ? ['center', 'center']
-      : position.includes('-')
-        ? position.split('-')
-        : ['bottom', 'right'];
+  const [vPos, hPos] = splitPosition(position);
 
   let x = width - padding;
   let textAnchor: 'start' | 'middle' | 'end' = 'end';
@@ -55,28 +69,71 @@ function computeAnchor(
   return { x, y, textAnchor, baseline };
 }
 
+function computeLogoTopLeft(
+  position: WatermarkPosition,
+  baseW: number,
+  baseH: number,
+  logoW: number,
+  logoH: number,
+  padding: number
+): { left: number; top: number } {
+  const [vPos, hPos] = splitPosition(position);
+
+  let left = baseW - logoW - padding;
+  if (hPos === 'left') {
+    left = padding;
+  } else if (hPos === 'center') {
+    left = Math.round((baseW - logoW) / 2);
+  }
+
+  let top = baseH - logoH - padding;
+  if (vPos === 'top') {
+    top = padding;
+  } else if (vPos === 'center') {
+    top = Math.round((baseH - logoH) / 2);
+  }
+
+  return {
+    left: Math.max(0, Math.min(Math.max(0, baseW - logoW), Math.round(left))),
+    top: Math.max(0, Math.min(Math.max(0, baseH - logoH), Math.round(top))),
+  };
+}
+
 function buildTextSvg(
   width: number,
   height: number,
   options: ImageProcessOptions
 ): Buffer {
-  const text = escapeXml(options.watermarkText || '© MarkFlow Studio');
-  const opacity = Math.min(1, Math.max(0.05, options.opacity ?? 0.5));
+  const rawText = (options.watermarkText || brandTokens.defaultWatermark).trim() || brandTokens.defaultWatermark;
+  const text = escapeXml(rawText);
+  const opacity = clamp(options.opacity, 0.05, 1, 0.5);
+  const baseFontSize = clamp(options.fontSize, 12, 140, 32);
   const scaledFontSize = Math.max(
     14,
-    Math.round((options.fontSize || 32) * (Math.min(width, height) / 720))
+    Math.round(baseFontSize * (Math.min(width, height) / 720))
   );
   const color = /^#[0-9a-fA-F]{3,8}$/.test(options.color)
     ? options.color
     : '#FFFFFF';
-  const rotation = Number.isFinite(options.rotation) ? options.rotation : 0;
+  const rotation = clamp(options.rotation, -180, 180, 0);
 
   if (options.watermarkType === 'TILED' || options.position === 'tiled') {
-    const stepX = Math.max(220, Math.round(scaledFontSize * text.length * 0.72));
-    const stepY = Math.max(140, Math.round(scaledFontSize * 4.2));
+    let stepX = Math.max(220, Math.round(scaledFontSize * rawText.length * 0.72));
+    let stepY = Math.max(140, Math.round(scaledFontSize * 4.2));
     const rot = rotation === 0 ? -28 : rotation;
-    const nodes: string[] = [];
 
+    // Safeguard against excessive SVG node count on very large canvases
+    const spanX = width * 1.45;
+    const spanY = height * 1.45;
+    const estCols = Math.ceil(spanX / stepX);
+    const estRows = Math.ceil(spanY / stepY);
+    if (estCols * estRows > MAX_TILED_NODES) {
+      const factor = Math.sqrt((estCols * estRows) / MAX_TILED_NODES);
+      stepX = Math.ceil(stepX * factor);
+      stepY = Math.ceil(stepY * factor);
+    }
+
+    const nodes: string[] = [];
     for (let y = -height * 0.2; y < height * 1.25; y += stepY) {
       for (let x = -width * 0.2; x < width * 1.25; x += stepX) {
         nodes.push(
@@ -118,20 +175,66 @@ function buildTextSvg(
   return Buffer.from(svg);
 }
 
-function mapPositionToGravity(position: WatermarkPosition): sharp.Gravity {
-  const map: Record<WatermarkPosition, sharp.Gravity> = {
-    'top-left': 'northwest',
-    'top-center': 'north',
-    'top-right': 'northeast',
-    'center-left': 'west',
-    center: 'center',
-    'center-right': 'east',
-    'bottom-left': 'southwest',
-    'bottom-center': 'south',
-    'bottom-right': 'southeast',
-    tiled: 'center',
-  };
-  return map[position] || 'southeast';
+async function prepareLogoOverlay(
+  logoBuffer: Buffer,
+  baseWidth: number,
+  baseHeight: number,
+  options: ImageProcessOptions
+): Promise<{ buffer: Buffer; width: number; height: number }> {
+  const opacity = clamp(options.opacity, 0.05, 1, 0.6);
+  const rotation = clamp(options.rotation, -180, 180, 0);
+  const logoScale = clamp(options.logoScale ?? 0.2, 0.08, 0.5, 0.2);
+
+  const maxW = Math.max(40, Math.min(baseWidth, Math.round(baseWidth * logoScale)));
+  const maxH = Math.max(32, Math.min(baseHeight, Math.round(baseHeight * 0.45)));
+
+  let logoPipeline = sharp(logoBuffer, { failOn: 'none' })
+    .resize({
+      width: maxW,
+      height: maxH,
+      fit: 'inside',
+      withoutEnlargement: false,
+    })
+    .ensureAlpha();
+
+  if (rotation !== 0) {
+    logoPipeline = logoPipeline.rotate(rotation, {
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    });
+  }
+
+  let rotatedBuf = await logoPipeline.png().toBuffer();
+  let logoMeta = await sharp(rotatedBuf).metadata();
+  let lw = logoMeta.width || maxW;
+  let lh = logoMeta.height || maxH;
+
+  // After rotation, ensure overlay never exceeds the base canvas
+  if (lw > baseWidth || lh > baseHeight) {
+    rotatedBuf = await sharp(rotatedBuf)
+      .resize({
+        width: Math.min(lw, baseWidth),
+        height: Math.min(lh, baseHeight),
+        fit: 'inside',
+      })
+      .png()
+      .toBuffer();
+    logoMeta = await sharp(rotatedBuf).metadata();
+    lw = logoMeta.width || Math.min(lw, baseWidth);
+    lh = logoMeta.height || Math.min(lh, baseHeight);
+  }
+
+  // True opacity scaling on transparent PNGs via Porter-Duff dest-in mask
+  if (opacity < 0.999) {
+    const alphaMask = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${lw}" height="${lh}"><rect width="100%" height="100%" fill="#ffffff" fill-opacity="${opacity}"/></svg>`
+    );
+    rotatedBuf = await sharp(rotatedBuf)
+      .composite([{ input: alphaMask, blend: 'dest-in' }])
+      .png()
+      .toBuffer();
+  }
+
+  return { buffer: rotatedBuf, width: lw, height: lh };
 }
 
 export async function processImageBuffer(
@@ -152,7 +255,7 @@ export async function processImageBuffer(
     });
   }
 
-  // Materialize resized base so we know exact target W x H for SVG overlay
+  // Materialize resized base so we know exact target W x H for SVG/Logo overlay
   const resizedBuffer = await pipeline.toBuffer();
   const meta = await sharp(resizedBuffer).metadata();
   const width = meta.width || 800;
@@ -162,17 +265,27 @@ export async function processImageBuffer(
 
   // Step 2: Apply Watermark (Logo or Text / Tiled)
   if (options.watermarkType === 'LOGO' && options.logoBuffer) {
-    const logoTargetW = Math.max(48, Math.round(width * 0.2));
-    const preparedLogo = await sharp(options.logoBuffer)
-      .resize({ width: logoTargetW, withoutEnlargement: true })
-      .ensureAlpha(Math.min(1, Math.max(0.1, options.opacity ?? 0.6)))
-      .png()
-      .toBuffer();
+    const padding = Math.max(16, Math.round(Math.min(width, height) * 0.04));
+    const prepared = await prepareLogoOverlay(
+      options.logoBuffer,
+      width,
+      height,
+      options
+    );
+    const { left, top } = computeLogoTopLeft(
+      options.position,
+      width,
+      height,
+      prepared.width,
+      prepared.height,
+      padding
+    );
 
     compositePipeline = compositePipeline.composite([
       {
-        input: preparedLogo,
-        gravity: mapPositionToGravity(options.position),
+        input: prepared.buffer,
+        left,
+        top,
         blend: 'over',
       },
     ]);
@@ -188,7 +301,7 @@ export async function processImageBuffer(
   }
 
   // Step 3: Format standardization & compression
-  const quality = Math.min(100, Math.max(10, Math.round(options.quality || 85)));
+  const quality = Math.round(clamp(options.quality, 10, 100, 85));
   const fmt = options.outputFormat || 'webp';
 
   if (fmt === 'webp') {

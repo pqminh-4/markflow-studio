@@ -6,9 +6,11 @@ import {
   Play,
   SlidersHorizontal,
   FileImage,
+  AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import type { ScreenId, StudioConfig, UploadedPreviewFile } from '../types';
-import { formatBytes } from '../utils/sampleAssets';
+import { formatBytes, previewOutputFilename } from '../utils/sampleAssets';
 
 interface BatchUploadPageProps {
   files: UploadedPreviewFile[];
@@ -23,22 +25,7 @@ interface BatchUploadPageProps {
   onNavigate: (s: ScreenId) => void;
 }
 
-function previewFilename(pattern: string, prefix: string, preset: string, ext: string, idx: number) {
-  const slug = (s: string) =>
-    s
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9]+/g, '_')
-      .replace(/^_|_$/g, '') || 'Asset';
-  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const rendered = pattern
-    .replace(/\{prefix\}/gi, slug(prefix))
-    .replace(/\{preset\}/gi, slug(preset))
-    .replace(/\{index\}/gi, String(idx).padStart(3, '0'))
-    .replace(/\{date\}/gi, today)
-    .replace(/\{orig\}/gi, 'IMG_RAW');
-  return `${slug(rendered)}.${ext}`;
-}
+const VERCEL_SAFE_BYTES = 4 * 1024 * 1024; // 4 MB warning threshold for 4.5MB Hobby limit
 
 export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
   files,
@@ -53,6 +40,9 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
   onNavigate,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const totalQueueBytes = files.reduce((sum, item) => sum + item.file.size, 0);
+  const exceedsVercelHint = totalQueueBytes > VERCEL_SAFE_BYTES;
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -89,18 +79,23 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
               multiple
               className="hidden"
               onChange={(e) => {
-                if (e.target.files) onAddFiles(Array.from(e.target.files));
+                if (e.target.files && e.target.files.length > 0) {
+                  onAddFiles(Array.from(e.target.files));
+                }
+                e.target.value = '';
               }}
             />
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
+                type="button"
                 onClick={() => inputRef.current?.click()}
                 className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition"
               >
                 Chọn ảnh từ máy
               </button>
               <button
+                type="button"
                 onClick={onLoadSamples}
                 className="px-4 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-semibold hover:bg-emerald-100 transition inline-flex items-center gap-1.5"
               >
@@ -110,14 +105,42 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
             </div>
           </div>
 
+          {exceedsVercelHint && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <div>
+                <strong>Lưu ý dung lượng ({formatBytes(totalQueueBytes)}):</strong> Gói Vercel
+                Hobby giới hạn tổng kích thước request khoảng 4,5 MB. Nếu đang chạy trên Cloud
+                Vercel, hãy chia nhỏ lô dưới 4 MB hoặc chạy bằng Docker Compose cục bộ (hỗ trợ
+                tối đa 15 MB/ảnh).
+              </div>
+            </div>
+          )}
+
+          {processing && (
+            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-indigo-800">
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Đang xử lý {files.length} ảnh qua Sharp Watermark + Archiver ZIP...
+                </span>
+                <span className="font-mono">PROCESSING</span>
+              </div>
+              <div className="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-600 rounded-full w-2/3 animate-pulse" />
+              </div>
+            </div>
+          )}
+
           {/* File queue list */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
             <div className="flex items-center justify-between mb-3">
               <h4 className="text-sm font-bold text-slate-900">
-                Hàng đợi xử lý ({files.length} ảnh)
+                Hàng đợi xử lý ({files.length} ảnh • {formatBytes(totalQueueBytes)})
               </h4>
               {files.length > 0 && (
                 <button
+                  type="button"
                   onClick={onClearFiles}
                   className="text-xs text-rose-600 hover:underline font-medium"
                 >
@@ -128,7 +151,8 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
 
             {files.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-400">
-                Chưa có ảnh nào trong hàng đợi. Hãy tải ảnh lên hoặc nhấn &ldquo;Nạp 3 ảnh mẫu HUTECH&rdquo;.
+                Chưa có ảnh nào trong hàng đợi. Hãy tải ảnh lên hoặc nhấn &ldquo;Nạp 3 ảnh mẫu
+                HUTECH&rdquo;.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -148,19 +172,20 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
                       </div>
                       <div className="text-[11px] font-mono text-indigo-600 truncate">
                         →{' '}
-                        {previewFilename(
-                          config.namingPattern,
-                          config.prefix,
-                          config.presetName,
-                          config.outputFormat,
-                          idx + 1
-                        )}
+                        {previewOutputFilename(config.namingPattern, {
+                          originalName: item.file.name,
+                          prefix: config.prefix,
+                          presetSlug: config.presetName,
+                          index: idx + 1,
+                          ext: config.outputFormat,
+                        })}
                       </div>
                       <div className="text-[11px] text-slate-500">
                         {formatBytes(item.file.size)}
                       </div>
                     </div>
                     <button
+                      type="button"
                       onClick={() => onRemoveFile(item.id)}
                       className="p-1.5 text-slate-400 hover:text-rose-600"
                       title="Gỡ ảnh"
@@ -236,6 +261,7 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
 
             <div className="flex gap-2">
               <button
+                type="button"
                 onClick={() => onNavigate('watermark-designer')}
                 className="flex-1 py-2 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center gap-1"
               >
@@ -243,6 +269,7 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
                 Sửa Watermark
               </button>
               <button
+                type="button"
                 onClick={() => onNavigate('resize-standardize')}
                 className="flex-1 py-2 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
@@ -251,6 +278,7 @@ export const BatchUploadPage: React.FC<BatchUploadPageProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={onRunBatch}
               disabled={files.length === 0 || processing}
               className="w-full py-3 px-4 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 transition shadow-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"

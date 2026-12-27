@@ -40,6 +40,8 @@ export interface StudioConfig {
   presetName: string;
   watermarkType: WatermarkType;
   watermarkText: string;
+  logoBase64?: string | null;
+  logoScale?: number;
   position: WatermarkPosition;
   opacity: number;
   fontSize: number;
@@ -61,6 +63,7 @@ export interface WatermarkPreset {
   category: string;
   watermarkType: WatermarkType;
   watermarkText: string;
+  logoBase64?: string | null;
   position: WatermarkPosition;
   opacity: number;
   fontSize: number;
@@ -86,6 +89,22 @@ export interface ProcessedBatchItem {
   dataUrl: string;
 }
 
+export interface FailedBatchItem {
+  originalName: string;
+  error: string;
+}
+
+export interface BatchJobItem {
+  id: string;
+  originalName: string;
+  outputName: string;
+  mimeType?: string;
+  originalSize: number;
+  outputSize: number;
+  dimensions: string;
+  status: string;
+}
+
 export interface BatchJob {
   id: string;
   jobType: 'IMAGE_BATCH' | 'PDF_BATCH' | 'N8N_AUTO';
@@ -98,20 +117,14 @@ export interface BatchJob {
   savedPercent: number;
   namingPattern: string;
   createdAt: string;
-  items?: {
-    id: string;
-    originalName: string;
-    outputName: string;
-    originalSize: number;
-    outputSize: number;
-    dimensions: string;
-    status: string;
-  }[];
+  items?: BatchJobItem[];
 }
 
 export interface BatchResultPayload {
   job: BatchJob;
   items: ProcessedBatchItem[];
+  failedItems?: FailedBatchItem[];
+  webhookDispatched?: boolean;
   zipFilename: string;
   zipSize: number;
   zipBase64: string;
@@ -140,6 +153,8 @@ export interface WebhookConfig {
   name: string;
   targetUrl: string;
   secret: string;
+  hasSecret?: boolean;
+  secretHint?: string;
   enabled: boolean;
   events: string;
   updatedAt: string;

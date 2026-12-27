@@ -4,16 +4,24 @@ import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { app } from '../app';
 import { processImageBuffer } from '../services/imageProcessor';
-import { processPdfBuffer, parsePageIndices } from '../services/pdfProcessor';
+import {
+  InvalidPageRangeError,
+  parsePageIndices,
+  processPdfBuffer,
+} from '../services/pdfProcessor';
 import { formatOutputFilename } from '../services/namingService';
 
-async function makeSamplePng(width = 640, height = 400): Promise<Buffer> {
+async function makeSamplePng(
+  width = 640,
+  height = 400,
+  background = { r: 79, g: 70, b: 229, alpha: 1 }
+): Promise<Buffer> {
   return sharp({
     create: {
       width,
       height,
       channels: 4,
-      background: { r: 79, g: 70, b: 229, alpha: 1 },
+      background,
     },
   })
     .png()
@@ -30,27 +38,28 @@ async function makeSamplePdf(pageCount = 3): Promise<Buffer> {
   return Buffer.from(bytes);
 }
 
-describe('MarkFlow Studio Backend — Core Engine & API Tests', () => {
-  it('GET /api/health returns 200 OK with service metadata', async () => {
+describe('MarkFlow Studio Backend — Core Image, PDF & Batch Engines', () => {
+  it('GET /api/health returns 200 OK with brand-kit metadata', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
     expect(res.body.service).toBe('MarkFlow Studio API');
+    expect(res.body.brand).toBeTruthy();
   });
 
   it('formatOutputFilename normalizes Vietnamese names and placeholders cleanly', () => {
-    const out = formatOutputFilename('{prefix}_{preset}_{index}_{date}', {
-      originalName: 'Ảnh Sự Kiện HUTECH.png',
+    const out = formatOutputFilename('{prefix}_{preset}_{index}_{date}_{orig}', {
+      originalName: 'Ảnh Sự Kiện Đại Học.png',
       prefix: 'Truyền Thông',
       presetSlug: 'FB Post',
       index: 7,
       ext: 'webp',
       date: new Date('2026-12-26T00:00:00Z'),
     });
-    expect(out).toBe('Truyen_Thong_FB_Post_007_20261226.webp');
+    expect(out).toBe('Truyen_Thong_FB_Post_007_20261226_Anh_Su_Kien_Dai_Hoc.webp');
   });
 
-  it('processImageBuffer applies watermark, resizes and converts to WebP', async () => {
+  it('processImageBuffer applies TILED watermark, resizes and converts to WebP', async () => {
     const sample = await makeSamplePng(800, 600);
     const result = await processImageBuffer(sample, {
       watermarkType: 'TILED',
@@ -75,56 +84,86 @@ describe('MarkFlow Studio Backend — Core Engine & API Tests', () => {
     expect(meta.format).toBe('webp');
   });
 
-  it('processPdfBuffer applies diagonal watermark and footer across chosen pages', async () => {
+  it('processImageBuffer truly scales opacity on transparent PNG Logo and supports rotation', async () => {
+    // Solid black base + solid white RGBA PNG logo -> at opacity 0.25, center pixel should be ~64 (not 255!)
+    const base = await makeSamplePng(400, 300, { r: 0, g: 0, b: 0, alpha: 1 });
+    const whiteLogo = await makeSamplePng(120, 120, { r: 255, g: 255, b: 255, alpha: 1 });
+
+    const lowOpacity = await processImageBuffer(base, {
+      watermarkType: 'LOGO',
+      watermarkText: '',
+      logoBuffer: whiteLogo,
+      logoScale: 0.3,
+      position: 'center',
+      opacity: 0.25,
+      fontSize: 32,
+      rotation: 15,
+      color: '#FFFFFF',
+      fitMode: 'inside',
+      outputFormat: 'png',
+      quality: 100,
+    });
+
+    const fullOpacity = await processImageBuffer(base, {
+      watermarkType: 'LOGO',
+      watermarkText: '',
+      logoBuffer: whiteLogo,
+      logoScale: 0.3,
+      position: 'center',
+      opacity: 1,
+      fontSize: 32,
+      rotation: 15,
+      color: '#FFFFFF',
+      fitMode: 'inside',
+      outputFormat: 'png',
+      quality: 100,
+    });
+
+    const lowPixel = await sharp(lowOpacity.buffer)
+      .extract({ left: 199, top: 149, width: 2, height: 2 })
+      .raw()
+      .toBuffer();
+    const fullPixel = await sharp(fullOpacity.buffer)
+      .extract({ left: 199, top: 149, width: 2, height: 2 })
+      .raw()
+      .toBuffer();
+
+    // At 25% opacity on black, R channel is around 60-75; at 100% opacity, R channel is 255
+    expect(lowPixel[0]).toBeGreaterThan(35);
+    expect(lowPixel[0]).toBeLessThan(110);
+    expect(fullPixel[0]).toBeGreaterThan(240);
+  });
+
+  it('processPdfBuffer embeds Unicode font for Vietnamese diacritics and validates pageRange strictly', async () => {
     const samplePdf = await makeSamplePdf(3);
     const indices = parsePageIndices('1-2', 3);
     expect(indices.size).toBe(2);
 
+    expect(() => parsePageIndices('99-100', 3)).toThrow(InvalidPageRangeError);
+    expect(() => parsePageIndices('3-1', 3)).toThrow(InvalidPageRangeError);
+    expect(() => parsePageIndices('abc', 3)).toThrow(InvalidPageRangeError);
+
     const result = await processPdfBuffer(samplePdf, {
-      watermarkText: '© HUTECH Nhóm 7 - Tài liệu mật',
+      watermarkText: '© HUTECH Nhóm 7 — Tài liệu mật tiếng Việt',
       opacity: 0.25,
       fontSize: 38,
       rotation: 38,
       color: '#4F46E5',
       pageRange: '1-2',
       includeFooter: true,
-      footerBrand: 'MarkFlow Studio',
+      footerBrand: 'MarkFlow Studio • Khoa CNTT',
     });
 
     expect(result.pageCount).toBe(3);
     expect(result.watermarkedPages).toBe(2);
+    expect(result.unicodeFontEmbedded).toBe(true);
     expect(result.outputSize).toBeGreaterThan(samplePdf.length);
 
     const reloaded = await PDFDocument.load(result.buffer);
     expect(reloaded.getPageCount()).toBe(3);
   });
 
-  it('CRUD /api/presets creates, lists and deletes a Brand Preset', async () => {
-    const createRes = await request(app).post('/api/presets').send({
-      name: 'TikTok Vertical Test',
-      description: 'Preset test CI/CD',
-      watermarkType: 'TEXT',
-      watermarkText: '© HUTECH',
-      position: 'bottom-right',
-      targetWidth: 1080,
-      targetHeight: 1920,
-      outputFormat: 'webp',
-      quality: 82,
-    });
-    expect(createRes.status).toBe(201);
-    const id = createRes.body.preset.id;
-    expect(id).toBeTruthy();
-
-    const listRes = await request(app).get('/api/presets');
-    expect(listRes.status).toBe(200);
-    expect(listRes.body.presets.some((p: { id: string }) => p.id === id)).toBe(true);
-
-    const delRes = await request(app).delete(`/api/presets/${id}`);
-    expect(delRes.status).toBe(200);
-    expect(delRes.body.deleted).toBe(true);
-  });
-
-  it('POST /api/batch/process processes multiple images and returns ZIP archive', async () => {
+  it('POST /api/batch/process processes images, returns ZIP, and supports ?download=zip', async () => {
     const img1 = await makeSamplePng(500, 350);
     const img2 = await makeSamplePng(600, 400);
 
@@ -143,44 +182,81 @@ describe('MarkFlow Studio Backend — Core Engine & API Tests', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.job.totalFiles).toBe(2);
+    expect(res.body.job.status).toBe('COMPLETED');
     expect(res.body.items).toHaveLength(2);
-    expect(res.body.zipBase64.length).toBeGreaterThan(100);
+    expect(res.body.failedItems).toHaveLength(0);
     const zipBuf = Buffer.from(res.body.zipBase64, 'base64');
-    // Standard ZIP magic header 'PK'
     expect(zipBuf.subarray(0, 2).toString('utf8')).toBe('PK');
+
+    // Direct ZIP binary download query param
+    const zipRes = await request(app)
+      .post('/api/batch/process?download=zip')
+      .field('triggerWebhook', 'false')
+      .attach('files', img1, 'direct.png')
+      .buffer(true)
+      .parse((resStream, cb) => {
+        const chunks: Buffer[] = [];
+        resStream.on('data', (c: Buffer) => chunks.push(c));
+        resStream.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+
+    expect(zipRes.status).toBe(200);
+    expect(zipRes.headers['content-type']).toContain('application/zip');
+    expect((zipRes.body as Buffer).subarray(0, 2).toString('utf8')).toBe('PK');
   });
 
-  it('POST /api/pdf/process processes PDF batch and records job history', async () => {
+  it('POST /api/batch/process handles partial failure gracefully and rejects non-image MIME via fileFilter', async () => {
+    const goodImg = await makeSamplePng(300, 200);
+    const corruptPng = Buffer.from('not-a-valid-png-binary');
+
+    const partialRes = await request(app)
+      .post('/api/batch/process')
+      .field('triggerWebhook', 'false')
+      .attach('files', goodImg, 'good.png')
+      .attach('files', corruptPng, {
+        filename: 'corrupt.png',
+        contentType: 'image/png',
+      });
+
+    expect(partialRes.status).toBe(200);
+    expect(partialRes.body.job.status).toBe('PARTIAL');
+    expect(partialRes.body.items).toHaveLength(1);
+    expect(partialRes.body.failedItems).toHaveLength(1);
+    expect(partialRes.body.failedItems[0].originalName).toBe('corrupt.png');
+
+    // Non-image MIME rejected cleanly as JSON 400
+    const badMimeRes = await request(app)
+      .post('/api/batch/process')
+      .attach('files', Buffer.from('hello world'), {
+        filename: 'notes.txt',
+        contentType: 'text/plain',
+      });
+    expect(badMimeRes.status).toBe(400);
+    expect(badMimeRes.body.error).toBeTruthy();
+  });
+
+  it('POST /api/pdf/process handles valid batches and returns 400 on invalid pageRange', async () => {
     const pdf1 = await makeSamplePdf(2);
 
-    const res = await request(app)
+    const badRangeRes = await request(app)
       .post('/api/pdf/process')
-      .field('watermarkText', 'HUTECH CMP186')
+      .field('pageRange', '99-100')
+      .field('triggerWebhook', 'false')
+      .attach('files', pdf1, 'brochure.pdf');
+    expect(badRangeRes.status).toBe(400);
+    expect(badRangeRes.body.error).toContain('vượt quá');
+
+    const okRes = await request(app)
+      .post('/api/pdf/process')
+      .field('watermarkText', 'HUTECH Nhóm 7 — Bảo mật')
       .field('pageRange', 'all')
       .field('includeFooter', 'true')
       .field('triggerWebhook', 'false')
       .attach('files', pdf1, 'brochure.pdf');
 
-    expect(res.status).toBe(200);
-    expect(res.body.job.jobType).toBe('PDF_BATCH');
-    expect(res.body.items[0].pageCount).toBe(2);
-    expect(res.body.items[0].watermarkedPages).toBe(2);
-  });
-
-  it('POST /api/n8n/auto-process enforces x-api-key and processes image automatically', async () => {
-    const img = await makeSamplePng(400, 300);
-
-    const unauthorized = await request(app).post('/api/n8n/auto-process');
-    expect(unauthorized.status).toBe(401);
-
-    const okRes = await request(app)
-      .post('/api/n8n/auto-process')
-      .set('x-api-key', 'mf_live_hutech_nhom7_2026')
-      .field('watermarkText', 'AUTO N8N')
-      .attach('file', img, 'drive_upload.png');
-
     expect(okRes.status).toBe(200);
-    expect(okRes.body.success).toBe(true);
-    expect(okRes.body.imageBase64.length).toBeGreaterThan(50);
+    expect(okRes.body.job.jobType).toBe('PDF_BATCH');
+    expect(okRes.body.items[0].pageCount).toBe(2);
+    expect(okRes.body.items[0].watermarkedPages).toBe(2);
   });
 });

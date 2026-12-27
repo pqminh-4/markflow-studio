@@ -8,41 +8,41 @@ on:
     branches: [main, develop]
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
 
 jobs:
   ci-build-and-test:
-    name: 1. Build, Typecheck & Unit Tests
+    name: 1. Lint, Typecheck, Tests & Build
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (with submodule)
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      - name: Install & Test Backend (Express + Sharp + pdf-lib)
-        working-directory: backend
+      - name: Install Workspace Dependencies & Generate Prisma Client
         run: |
           npm ci
-          npx prisma generate
-          npm run typecheck
-          npm test
-          npm run build
+          npm run prisma:generate
 
-      - name: Install & Test Frontend (React + Vite + Tailwind)
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run typecheck
-          npm test
-          npm run build
+      - name: Lint (ESLint — Backend, Frontend & Vercel API)
+        run: npm run lint
+
+      - name: Typecheck (Backend, Frontend & Vercel api/index.ts)
+        run: npm run typecheck
+
+      - name: Run Automated Tests (Vitest — Backend & Frontend)
+        run: npm test
+
+      - name: Build Production Bundles (Frontend & Backend)
+        run: npm run build
 
       - name: Upload Frontend Build Artifact
         uses: actions/upload-artifact@v4
@@ -64,11 +64,10 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - name: Audit Backend Production Dependencies
-        working-directory: backend
-        run: npm audit --omit=dev --audit-level=critical || true
+      - name: Audit Production Dependencies (Fail on High/Critical)
+        run: npm audit --omit=dev --audit-level=high
 
-      - name: Trivy Filesystem & IaC Vulnerability Scan
+      - name: Trivy Filesystem & IaC Vulnerability Report (HIGH & CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
@@ -76,6 +75,17 @@ jobs:
           format: 'table'
           severity: 'CRITICAL,HIGH'
           exit-code: '0'
+          ignore-unfixed: true
+
+      - name: Trivy Security Gate (Fail on CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'CRITICAL'
+          exit-code: '1'
+          ignore-unfixed: true
 
   docker-publish:
     name: 3. Docker Build & Push Tags (Docker Hub)
@@ -83,8 +93,21 @@ jobs:
     needs: [ci-build-and-test, security-scan]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (with submodule)
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Resolve dynamic version tag
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            PKG_VER=$(node -p "require('./package.json').version")
+            TAG="v${PKG_VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -108,23 +131,23 @@ jobs:
       - name: Build Backend Image (and push if secrets configured)
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
+          context: .
           file: ./backend/Dockerfile
           push: ${{ steps.docker_creds.outputs.enabled == 'true' }}
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-backend:latest
-            ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-backend:v1.0.0
+            ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-backend:${{ steps.version.outputs.tag }}
             ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-backend:${{ github.sha }}
 
       - name: Build Frontend Image (and push if secrets configured)
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend
+          context: .
           file: ./frontend/Dockerfile
           push: ${{ steps.docker_creds.outputs.enabled == 'true' }}
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-frontend:latest
-            ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-frontend:v1.0.0
+            ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-frontend:${{ steps.version.outputs.tag }}
             ${{ secrets.DOCKERHUB_USERNAME || 'markflow' }}/markflow-frontend:${{ github.sha }}
 
   deploy-vercel:
@@ -133,8 +156,10 @@ jobs:
     needs: [ci-build-and-test, security-scan]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (with submodule)
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Check Vercel Secrets
         id: vercel_creds

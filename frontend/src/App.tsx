@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Layout } from './components/Layout';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Layout, NAV_ITEMS } from './components/Layout';
 import { LandingPage } from './pages/LandingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { BatchUploadPage } from './pages/BatchUploadPage';
@@ -12,7 +12,8 @@ import { PdfWatermarkPage } from './pages/PdfWatermarkPage';
 import { JobHistoryPage } from './pages/JobHistoryPage';
 import { AutomationHubPage } from './pages/AutomationHubPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { api } from './services/api';
+import { brandTokens } from './config/brandTokens';
+import { api, getStoredToken, setStoredToken } from './services/api';
 import { generateSampleDemoImages } from './utils/sampleAssets';
 import type {
   BatchResultPayload,
@@ -24,11 +25,24 @@ import type {
   WatermarkPreset,
 } from './types';
 
+const VALID_SCREENS = new Set<ScreenId>(NAV_ITEMS.map((item) => item.id));
+
+function resolveScreenFromLocation(): ScreenId {
+  if (typeof window === 'undefined') return 'landing';
+  const hashClean = window.location.hash.replace(/^#\/?/, '').trim() as ScreenId;
+  if (VALID_SCREENS.has(hashClean)) return hashClean;
+  const pathClean = window.location.pathname.replace(/^\/+|\/+$/g, '') as ScreenId;
+  if (VALID_SCREENS.has(pathClean)) return pathClean;
+  return 'landing';
+}
+
 const DEFAULT_CONFIG: StudioConfig = {
   presetId: 'pre_hutech_fb',
   presetName: 'HUTECH Facebook Post (1200×630)',
   watermarkType: 'TEXT',
-  watermarkText: '© HUTECH IT • Nhóm 7',
+  watermarkText: brandTokens.defaultWatermark,
+  logoBase64: null,
+  logoScale: 0.2,
   position: 'bottom-right',
   opacity: 0.65,
   fontSize: 32,
@@ -44,16 +58,12 @@ const DEFAULT_CONFIG: StudioConfig = {
 };
 
 export const App: React.FC = () => {
-  const [screen, setScreen] = useState<ScreenId>('landing');
-  const [user, setUser] = useState<UserInfo | null>({
-    id: 'usr_nhom7_lead',
-    email: 'dat.lm@hutech.edu.vn',
-    fullName: 'Lê Minh Đạt (Nhóm trưởng - Nhóm 7)',
-    role: 'ADMIN',
-    apiKey: 'mf_live_hutech_nhom7_2026',
-  });
+  const [screen, setScreen] = useState<ScreenId>(() => resolveScreenFromLocation());
+  const [user, setUser] = useState<UserInfo | null>(null);
+  const [demoLoading, setDemoLoading] = useState(false);
   const [storageMode, setStorageMode] = useState('memory-fallback');
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [presets, setPresets] = useState<WatermarkPreset[]>([]);
   const [config, setConfig] = useState<StudioConfig>(DEFAULT_CONFIG);
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -62,7 +72,65 @@ export const App: React.FC = () => {
   const [batchResult, setBatchResult] = useState<BatchResultPayload | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
-  const refreshData = async () => {
+  const appliedDefaultRef = useRef(false);
+  const filesRef = useRef<UploadedPreviewFile[]>([]);
+
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+
+  const navigate = useCallback((next: ScreenId) => {
+    setScreen(next);
+    if (typeof window !== 'undefined') {
+      const targetHash = `#/${next}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopOrHash = () => {
+      setScreen(resolveScreenFromLocation());
+    };
+    window.addEventListener('hashchange', onPopOrHash);
+    window.addEventListener('popstate', onPopOrHash);
+    return () => {
+      window.removeEventListener('hashchange', onPopOrHash);
+      window.removeEventListener('popstate', onPopOrHash);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      filesRef.current.forEach((f) => URL.revokeObjectURL(f.previewUrl));
+    };
+  }, []);
+
+  const handleApplyPreset = useCallback((preset: WatermarkPreset) => {
+    setLogoFile(null);
+    setConfig((prev) => ({
+      ...prev,
+      presetId: preset.id,
+      presetName: preset.name,
+      watermarkType: preset.watermarkType,
+      watermarkText: preset.watermarkText,
+      logoBase64: preset.logoBase64 ?? null,
+      position: preset.position,
+      opacity: preset.opacity,
+      fontSize: preset.fontSize,
+      rotation: preset.rotation,
+      color: preset.color,
+      targetWidth: preset.targetWidth,
+      targetHeight: preset.targetHeight,
+      fitMode: preset.fitMode,
+      outputFormat: preset.outputFormat,
+      quality: preset.quality,
+      namingPattern: preset.namingPattern,
+    }));
+  }, []);
+
+  const refreshData = useCallback(async () => {
     try {
       const [h, s, p] = await Promise.all([
         api.health(),
@@ -72,14 +140,72 @@ export const App: React.FC = () => {
       setStorageMode(h.storage);
       setStats(s);
       setPresets(p.presets);
+
+      if (!appliedDefaultRef.current && p.presets.length > 0) {
+        appliedDefaultRef.current = true;
+        const defaultPreset = p.presets.find((item) => item.isDefault);
+        if (defaultPreset) {
+          handleApplyPreset(defaultPreset);
+        }
+      }
     } catch {
       // Offline / unit-test mode fallback
+    } finally {
+      setStatsLoading(false);
     }
-  };
+  }, [handleApplyPreset]);
 
   useEffect(() => {
     void refreshData();
+  }, [refreshData]);
+
+  // Real session restoration via GET /api/auth/me when a JWT exists
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return;
+    let cancelled = false;
+    api
+      .me()
+      .then((res) => {
+        if (!cancelled) setUser(res.user);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStoredToken(null);
+          setUser(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const handleAuthSuccess = (nextUser: UserInfo, token: string) => {
+    setStoredToken(token);
+    setUser(nextUser);
+    setGlobalError(null);
+  };
+
+  const handleDemoLogin = async () => {
+    setDemoLoading(true);
+    setGlobalError(null);
+    try {
+      const res = await api.login('dat.lm@hutech.edu.vn', 'Hutech@2026');
+      handleAuthSuccess(res.user, res.token);
+    } catch (err) {
+      setGlobalError(
+        err instanceof Error ? err.message : 'Không thể đăng nhập nhanh Demo.'
+      );
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setStoredToken(null);
+    setUser(null);
+    navigate('dashboard');
+  };
 
   const handleAddFiles = (incoming: File[]) => {
     const wrapped = incoming.map((file) => ({
@@ -119,7 +245,7 @@ export const App: React.FC = () => {
         logoFile
       );
       setBatchResult(res);
-      setScreen('batch-result');
+      navigate('batch-result');
       await refreshData();
     } catch (err) {
       setGlobalError(err instanceof Error ? err.message : 'Lỗi xử lý lô hình ảnh');
@@ -128,43 +254,13 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleApplyPreset = (preset: WatermarkPreset) => {
-    setConfig((prev) => ({
-      ...prev,
-      presetId: preset.id,
-      presetName: preset.name,
-      watermarkType: preset.watermarkType,
-      watermarkText: preset.watermarkText,
-      position: preset.position,
-      opacity: preset.opacity,
-      fontSize: preset.fontSize,
-      rotation: preset.rotation,
-      color: preset.color,
-      targetWidth: preset.targetWidth,
-      targetHeight: preset.targetHeight,
-      fitMode: preset.fitMode,
-      outputFormat: preset.outputFormat,
-      quality: preset.quality,
-      namingPattern: preset.namingPattern,
-    }));
-  };
-
-  const handleAuthSuccess = (nextUser: UserInfo, token: string) => {
-    localStorage.setItem('markflow_token', token);
-    setUser(nextUser);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('markflow_token');
-    setUser(null);
-    setScreen('dashboard');
-  };
-
   return (
     <Layout
       activeScreen={screen}
-      onNavigate={setScreen}
+      onNavigate={navigate}
       user={user}
+      onDemoLogin={handleDemoLogin}
+      demoLoading={demoLoading}
       onLogout={handleLogout}
       storageMode={storageMode}
       queuedCount={files.length}
@@ -173,6 +269,7 @@ export const App: React.FC = () => {
         <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center justify-between">
           <span>{globalError}</span>
           <button
+            type="button"
             onClick={() => setGlobalError(null)}
             className="font-bold underline ml-3"
           >
@@ -183,10 +280,10 @@ export const App: React.FC = () => {
 
       {screen === 'landing' && (
         <LandingPage
-          onNavigate={setScreen}
+          onNavigate={navigate}
           onLoadSampleAndGo={async () => {
             await handleLoadSamples();
-            setScreen('batch-upload');
+            navigate('batch-upload');
           }}
         />
       )}
@@ -194,9 +291,12 @@ export const App: React.FC = () => {
       {screen === 'dashboard' && (
         <DashboardPage
           stats={stats}
+          statsLoading={statsLoading}
           user={user}
           onAuthSuccess={handleAuthSuccess}
-          onNavigate={setScreen}
+          onDemoLogin={handleDemoLogin}
+          demoLoading={demoLoading}
+          onNavigate={navigate}
         />
       )}
 
@@ -211,12 +311,12 @@ export const App: React.FC = () => {
           onChangeConfig={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
           onRunBatch={handleRunBatch}
           processing={processing}
-          onNavigate={setScreen}
+          onNavigate={navigate}
         />
       )}
 
       {screen === 'batch-result' && (
-        <BatchResultPage result={batchResult} onNavigate={setScreen} />
+        <BatchResultPage result={batchResult} onNavigate={navigate} />
       )}
 
       {screen === 'watermark-designer' && (
@@ -224,9 +324,14 @@ export const App: React.FC = () => {
           config={config}
           onChangeConfig={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
           logoFile={logoFile}
-          onChangeLogo={setLogoFile}
+          onChangeLogo={(file) => {
+            setLogoFile(file);
+            if (!file) {
+              setConfig((prev) => ({ ...prev, logoBase64: null }));
+            }
+          }}
           sampleFile={files[0]}
-          onNavigate={setScreen}
+          onNavigate={navigate}
         />
       )}
 
@@ -243,7 +348,7 @@ export const App: React.FC = () => {
         <ResizeStandardizePage
           config={config}
           onChangeConfig={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
-          onNavigate={setScreen}
+          onNavigate={navigate}
         />
       )}
 
@@ -251,9 +356,12 @@ export const App: React.FC = () => {
         <PresetsLibraryPage
           presets={presets}
           currentConfig={config}
+          logoFile={logoFile}
+          user={user}
+          onDemoLogin={handleDemoLogin}
           onRefreshPresets={refreshData}
           onApplyPreset={handleApplyPreset}
-          onNavigate={setScreen}
+          onNavigate={navigate}
         />
       )}
 
@@ -261,14 +369,24 @@ export const App: React.FC = () => {
         <PdfWatermarkPage onJobCreated={refreshData} />
       )}
 
-      {screen === 'job-history' && <JobHistoryPage />}
+      {screen === 'job-history' && (
+        <JobHistoryPage
+          user={user}
+          onDemoLogin={handleDemoLogin}
+          onJobDeleted={refreshData}
+        />
+      )}
 
-      {screen === 'automation-hub' && <AutomationHubPage />}
+      {screen === 'automation-hub' && (
+        <AutomationHubPage user={user} onDemoLogin={handleDemoLogin} />
+      )}
 
       {screen === 'settings' && (
         <SettingsPage
           user={user}
           presets={presets}
+          onDemoLogin={handleDemoLogin}
+          onNavigate={navigate}
           onApiKeyRotated={(newKey) =>
             setUser((prev) => (prev ? { ...prev, apiKey: newKey } : prev))
           }

@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { env } from './config/env';
 import { store } from './config/store';
 import { optionalAuth } from './middleware/auth';
+import { errorHandler } from './middleware/errorHandler';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
 import { presetsRouter } from './routes/presets';
@@ -35,8 +36,12 @@ export function createApp() {
   app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 
   app.use(async (_req, _res, next) => {
-    await ensureStoreInitialized();
-    next();
+    try {
+      await ensureStoreInitialized();
+      next();
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.use(optionalAuth);
@@ -53,6 +58,8 @@ export function createApp() {
   app.use('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint không tồn tại.' });
   });
+
+  app.use(errorHandler);
 
   return app;
 }

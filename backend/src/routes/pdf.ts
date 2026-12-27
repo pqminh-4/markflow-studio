@@ -1,11 +1,23 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { z } from 'zod';
+import { brandTokens } from '../config/brandTokens';
 import { store } from '../config/store';
 import type { AuthenticatedRequest } from '../middleware/auth';
-import { processPdfBuffer } from '../services/pdfProcessor';
-import { formatOutputFilename } from '../services/namingService';
+import { HttpError } from '../middleware/errorHandler';
+import {
+  InvalidPageRangeError,
+  processPdfBuffer,
+} from '../services/pdfProcessor';
+import {
+  deduplicateFilename,
+  formatOutputFilename,
+} from '../services/namingService';
 import { createZipBuffer } from '../services/batchZipService';
-import { dispatchN8nWebhook } from '../services/n8nWebhookService';
+import {
+  dispatchN8nWebhook,
+  isWebhookEligible,
+} from '../services/n8nWebhookService';
 import type { MediaItemRecord } from '../types';
 
 export const pdfRouter = Router();
@@ -16,12 +28,47 @@ const upload = multer({
     fileSize: 20 * 1024 * 1024,
     files: 15,
   },
+  fileFilter: (_req, file, cb) => {
+    const isPdfMime = file.mimetype.toLowerCase() === 'application/pdf';
+    const isPdfExt = file.originalname.toLowerCase().endsWith('.pdf');
+    if (isPdfMime || isPdfExt) {
+      cb(null, true);
+      return;
+    }
+    cb(
+      new HttpError(
+        400,
+        `Tệp "${file.originalname}" không phải định dạng PDF hợp lệ.`
+      )
+    );
+  },
+});
+
+const pdfOptionsSchema = z.object({
+  watermarkText: z
+    .string()
+    .max(160)
+    .default(`CONFIDENTIAL • ${brandTokens.brand}`),
+  opacity: z.coerce.number().min(0.08).max(1).default(0.25),
+  fontSize: z.coerce.number().min(16).max(84).default(40),
+  rotation: z.coerce.number().min(-180).max(180).default(38),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{3,8}$/)
+    .default(brandTokens.primaryColor),
+  pageRange: z.string().max(80).default('all'),
+  includeFooter: z
+    .preprocess((v) => v !== 'false' && v !== false, z.boolean())
+    .default(true),
+  footerBrand: z.string().max(120).default(brandTokens.pdfFooter),
+  prefix: z.string().max(60).default('DOC'),
+  namingPattern: z.string().max(120).default('{prefix}_WM_{index}_{date}'),
 });
 
 pdfRouter.post(
   '/process',
   upload.array('files', 15),
-  async (req: AuthenticatedRequest, res) => {
+  async (req: AuthenticatedRequest, res, next) => {
     try {
       const files = (req.files as Express.Multer.File[]) || [];
       if (files.length === 0) {
@@ -29,19 +76,17 @@ pdfRouter.post(
         return;
       }
 
-      const watermarkText =
-        req.body.watermarkText || 'CONFIDENTIAL - HUTECH NHOM 7';
-      const opacity = req.body.opacity ? parseFloat(req.body.opacity) : 0.25;
-      const fontSize = req.body.fontSize ? parseInt(req.body.fontSize, 10) : 40;
-      const rotation = req.body.rotation ? parseInt(req.body.rotation, 10) : 38;
-      const color = req.body.color || '#4F46E5';
-      const pageRange = req.body.pageRange || 'all';
-      const includeFooter = req.body.includeFooter !== 'false';
-      const footerBrand =
-        req.body.footerBrand || 'MarkFlow Studio - HUTECH CMP186';
-      const prefix = req.body.prefix || 'DOC';
-      const namingPattern = req.body.namingPattern || '{prefix}_WM_{index}_{date}';
+      const parsed = pdfOptionsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'Thông số cấu hình đóng dấu PDF không hợp lệ.',
+          details: z.flattenError(parsed.error),
+        });
+        return;
+      }
 
+      const opts = parsed.data;
+      const seenNames = new Map<string, number>();
       const zipEntries: { filename: string; buffer: Buffer }[] = [];
       const itemRecords: Omit<MediaItemRecord, 'id' | 'jobId'>[] = [];
       const processedResults: {
@@ -53,96 +98,132 @@ pdfRouter.post(
         outputSize: number;
         pdfBase64: string;
       }[] = [];
+      const failedItems: { originalName: string; error: string }[] = [];
 
       let totalOriginal = 0;
       let totalOutput = 0;
 
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
-        const result = await processPdfBuffer(f.buffer, {
-          watermarkText,
-          opacity,
-          fontSize,
-          rotation,
-          color,
-          pageRange,
-          includeFooter,
-          footerBrand,
-        });
+        try {
+          const result = await processPdfBuffer(f.buffer, {
+            watermarkText: opts.watermarkText,
+            opacity: opts.opacity,
+            fontSize: opts.fontSize,
+            rotation: opts.rotation,
+            color: opts.color,
+            pageRange: opts.pageRange,
+            includeFooter: opts.includeFooter,
+            footerBrand: opts.footerBrand,
+          });
 
-        const outputName = formatOutputFilename(namingPattern, {
-          originalName: f.originalname,
-          prefix,
-          presetSlug: 'PDF',
-          index: i + 1,
-          ext: 'pdf',
-        });
+          const rawOutputName = formatOutputFilename(opts.namingPattern, {
+            originalName: f.originalname,
+            prefix: opts.prefix,
+            presetSlug: 'PDF',
+            index: i + 1,
+            ext: 'pdf',
+          });
+          const outputName = deduplicateFilename(rawOutputName, seenNames);
 
-        totalOriginal += result.originalSize;
-        totalOutput += result.outputSize;
+          totalOriginal += result.originalSize;
+          totalOutput += result.outputSize;
 
-        zipEntries.push({ filename: outputName, buffer: result.buffer });
-        itemRecords.push({
-          originalName: f.originalname,
-          outputName,
-          mimeType: 'application/pdf',
-          originalSize: result.originalSize,
-          outputSize: result.outputSize,
-          dimensions: `${result.pageCount} pages`,
-          status: 'DONE',
-        });
+          zipEntries.push({ filename: outputName, buffer: result.buffer });
+          itemRecords.push({
+            originalName: f.originalname,
+            outputName,
+            mimeType: 'application/pdf',
+            originalSize: result.originalSize,
+            outputSize: result.outputSize,
+            dimensions: `${result.pageCount} pages`,
+            status: 'DONE',
+          });
 
-        processedResults.push({
-          originalName: f.originalname,
-          outputName,
-          pageCount: result.pageCount,
-          watermarkedPages: result.watermarkedPages,
-          originalSize: result.originalSize,
-          outputSize: result.outputSize,
-          pdfBase64: result.buffer.toString('base64'),
+          processedResults.push({
+            originalName: f.originalname,
+            outputName,
+            pageCount: result.pageCount,
+            watermarkedPages: result.watermarkedPages,
+            originalSize: result.originalSize,
+            outputSize: result.outputSize,
+            pdfBase64: result.buffer.toString('base64'),
+          });
+        } catch (fileErr) {
+          if (fileErr instanceof InvalidPageRangeError) {
+            res.status(400).json({ error: fileErr.message });
+            return;
+          }
+          const msg =
+            fileErr instanceof Error
+              ? fileErr.message
+              : 'Tệp PDF bị hỏng hoặc không thể đọc.';
+          failedItems.push({ originalName: f.originalname, error: msg });
+          itemRecords.push({
+            originalName: f.originalname,
+            outputName: f.originalname,
+            mimeType: 'application/pdf',
+            originalSize: f.size,
+            outputSize: 0,
+            dimensions: 'ERROR',
+            status: 'FAILED',
+          });
+        }
+      }
+
+      if (processedResults.length === 0) {
+        res.status(422).json({
+          error: 'Không thể xử lý bất kỳ tài liệu PDF nào trong lô tải lên.',
+          failedItems,
         });
+        return;
       }
 
       const zipBuffer = await createZipBuffer(zipEntries);
       const job = await store.createJob(
         {
-          userId: req.user?.id || 'usr_nhom7_lead',
+          userId: req.user?.id || null,
           presetId: null,
           jobType: 'PDF_BATCH',
-          status: 'COMPLETED',
-          presetName: `PDF Watermark (${pageRange})`,
+          status: failedItems.length > 0 ? 'PARTIAL' : 'COMPLETED',
+          presetName: `PDF Watermark (${opts.pageRange})`,
           totalFiles: files.length,
-          processedFiles: files.length,
+          processedFiles: processedResults.length,
           originalBytes: totalOriginal,
           outputBytes: totalOutput,
           savedPercent: 0,
-          namingPattern,
+          namingPattern: opts.namingPattern,
           completedAt: new Date().toISOString(),
         },
         itemRecords
       );
 
+      let webhookDispatched = false;
       if (req.body.triggerWebhook !== 'false' && process.env.NODE_ENV !== 'test') {
-        void dispatchN8nWebhook('pdf.completed', {
-          jobId: job.id,
-          totalFiles: job.totalFiles,
-          watermarkText,
-          pageRange,
-        });
+        webhookDispatched = await isWebhookEligible('pdf.completed');
+        if (webhookDispatched) {
+          void dispatchN8nWebhook('pdf.completed', {
+            jobId: job.id,
+            totalFiles: job.totalFiles,
+            processedFiles: job.processedFiles,
+            failedFiles: failedItems.length,
+            watermarkText: opts.watermarkText,
+            pageRange: opts.pageRange,
+          });
+        }
       }
 
       res.json({
         job,
         items: processedResults,
+        failedItems,
+        webhookDispatched,
         zipFilename: `markflow_pdf_${job.id}.zip`,
         zipSize: zipBuffer.length,
         zipBase64: zipBuffer.toString('base64'),
       });
     } catch (err) {
-      res.status(500).json({
-        error: 'Lỗi xử lý tài liệu PDF.',
-        details: err instanceof Error ? err.message : String(err),
-      });
+      next(err);
     }
   }
 );

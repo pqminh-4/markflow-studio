@@ -1,65 +1,110 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { brandTokens } from '../config/brandTokens';
 import { store } from '../config/store';
-import type { AuthenticatedRequest } from '../middleware/auth';
+import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 
 export const presetsRouter = Router();
 
-const presetSchema = z.object({
-  name: z.string().min(2),
-  description: z.string().default(''),
-  category: z.string().default('BRAND'),
-  watermarkType: z.enum(['TEXT', 'LOGO', 'TILED']).default('TEXT'),
-  watermarkText: z.string().default('© HUTECH MarkFlow'),
-  logoBase64: z.string().nullable().optional(),
-  position: z
-    .enum([
-      'top-left',
-      'top-center',
-      'top-right',
-      'center-left',
-      'center',
-      'center-right',
-      'bottom-left',
-      'bottom-center',
-      'bottom-right',
-      'tiled',
-    ])
-    .default('bottom-right'),
-  opacity: z.coerce.number().min(0.05).max(1).default(0.55),
-  fontSize: z.coerce.number().min(12).max(120).default(32),
-  rotation: z.coerce.number().min(-180).max(180).default(0),
-  color: z.string().default('#FFFFFF'),
-  targetWidth: z.coerce.number().int().positive().nullable().optional(),
-  targetHeight: z.coerce.number().int().positive().nullable().optional(),
-  fitMode: z.enum(['cover', 'contain', 'inside', 'fill']).default('cover'),
-  outputFormat: z.enum(['webp', 'jpeg', 'png', 'avif']).default('webp'),
-  quality: z.coerce.number().int().min(10).max(100).default(85),
-  namingPattern: z.string().default('{prefix}_{preset}_{index}_{date}'),
-  isDefault: z.boolean().default(false),
+const MAX_LOGO_BASE64_LENGTH = 700_000; // ~500KB binary PNG/WebP
+
+const positionEnum = z.enum([
+  'top-left',
+  'top-center',
+  'top-right',
+  'center-left',
+  'center',
+  'center-right',
+  'bottom-left',
+  'bottom-center',
+  'bottom-right',
+  'tiled',
+]);
+
+const presetBaseShape = {
+  name: z.string().trim().min(2).max(120),
+  description: z.string().max(400),
+  category: z.string().trim().min(1).max(40),
+  watermarkType: z.enum(['TEXT', 'LOGO', 'TILED']),
+  watermarkText: z.string().max(160),
+  logoBase64: z
+    .string()
+    .max(MAX_LOGO_BASE64_LENGTH, 'Logo vượt quá giới hạn tối đa (~500KB).')
+    .nullable()
+    .optional(),
+  position: positionEnum,
+  opacity: z.coerce.number().min(0.05).max(1),
+  fontSize: z.coerce.number().min(12).max(120),
+  rotation: z.coerce.number().min(-180).max(180),
+  color: z.string().regex(/^#[0-9a-fA-F]{3,8}$/, 'Mã màu HEX không hợp lệ.'),
+  targetWidth: z.coerce.number().int().min(16).max(8000).nullable().optional(),
+  targetHeight: z.coerce.number().int().min(16).max(8000).nullable().optional(),
+  fitMode: z.enum(['cover', 'contain', 'inside', 'fill']),
+  outputFormat: z.enum(['webp', 'jpeg', 'png', 'avif']),
+  quality: z.coerce.number().int().min(10).max(100),
+  namingPattern: z.string().trim().min(1).max(120),
+  isDefault: z.boolean(),
+};
+
+const presetCreateSchema = z.object({
+  name: presetBaseShape.name,
+  description: presetBaseShape.description.default(''),
+  category: presetBaseShape.category.default('BRAND'),
+  watermarkType: presetBaseShape.watermarkType.default('TEXT'),
+  watermarkText: presetBaseShape.watermarkText.default(brandTokens.defaultWatermark),
+  logoBase64: presetBaseShape.logoBase64,
+  position: presetBaseShape.position.default('bottom-right'),
+  opacity: presetBaseShape.opacity.default(0.55),
+  fontSize: presetBaseShape.fontSize.default(32),
+  rotation: presetBaseShape.rotation.default(0),
+  color: presetBaseShape.color.default('#FFFFFF'),
+  targetWidth: presetBaseShape.targetWidth,
+  targetHeight: presetBaseShape.targetHeight,
+  fitMode: presetBaseShape.fitMode.default('cover'),
+  outputFormat: presetBaseShape.outputFormat.default('webp'),
+  quality: presetBaseShape.quality.default(85),
+  namingPattern: presetBaseShape.namingPattern.default(
+    '{prefix}_{preset}_{index}_{date}'
+  ),
+  isDefault: presetBaseShape.isDefault.default(false),
 });
+
+const presetUpdateSchema = z.object(presetBaseShape).partial();
 
 presetsRouter.get('/', async (_req, res) => {
   const presets = await store.listPresets();
   res.json({ presets });
 });
 
-presetsRouter.post('/', async (req: AuthenticatedRequest, res) => {
-  const parsed = presetSchema.safeParse(req.body);
+presetsRouter.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const parsed = presetCreateSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Dữ liệu Preset không hợp lệ.', details: parsed.error.flatten() });
+    res.status(400).json({
+      error: 'Dữ liệu Brand Preset không hợp lệ.',
+      details: z.flattenError(parsed.error),
+    });
     return;
   }
 
   const created = await store.createPreset({
     ...parsed.data,
-    userId: req.user?.id || 'usr_nhom7_lead',
+    logoBase64: parsed.data.logoBase64 ?? null,
+    userId: req.user?.id || null,
   });
   res.status(201).json({ preset: created });
 });
 
-presetsRouter.put('/:id', async (req, res) => {
-  const updated = await store.updatePreset(req.params.id, req.body);
+presetsRouter.put('/:id', requireAuth, async (req, res) => {
+  const parsed = presetUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Dữ liệu cập nhật Brand Preset không hợp lệ.',
+      details: z.flattenError(parsed.error),
+    });
+    return;
+  }
+
+  const updated = await store.updatePreset(req.params.id, parsed.data);
   if (!updated) {
     res.status(404).json({ error: 'Không tìm thấy Brand Preset.' });
     return;
@@ -67,7 +112,7 @@ presetsRouter.put('/:id', async (req, res) => {
   res.json({ preset: updated });
 });
 
-presetsRouter.delete('/:id', async (req, res) => {
+presetsRouter.delete('/:id', requireAuth, async (req, res) => {
   const deleted = await store.deletePreset(req.params.id);
   if (!deleted) {
     res.status(404).json({ error: 'Không tìm thấy Brand Preset để xóa.' });

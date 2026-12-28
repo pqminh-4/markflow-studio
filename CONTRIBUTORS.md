@@ -9,3 +9,4 @@ Danh sách 06 thành viên tham gia xây dựng **MarkFlow Studio**:
 | 3 | 2410060274 | **Lê Hoàng Huy** | 
 h0z.ke@gmail.com | eature/watermark-designer |
 | 4 | 2410060294 | **Cao Minh Tiến** | @caominhtien96 | eature/resize-presets |
+| 5 | 2410060220 | **Nguyễn Minh Tiến** | 	iennguyen20.photo@gmail.com | eature/pdf-watermark-history |
